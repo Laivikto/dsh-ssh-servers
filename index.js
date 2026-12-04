@@ -523,8 +523,23 @@ function loginFailure(text) {
   return match?.[1]?.trim()
 }
 
+function reportedHostFingerprints(text) {
+  const presented = /fingerprint for the .{1,32} key sent by the remote host is[ \t\r\n]+(SHA256:[A-Za-z0-9+/]{43}=?)(?![A-Za-z0-9+/=])/iu.exec(text)?.[1]
+  const previous = /(?:previous|old|known) host key fingerprint[ :]+(SHA256:[A-Za-z0-9+/]{43}=?)(?![A-Za-z0-9+/=])/iu.exec(text)?.[1]
+  return { presented, previous }
+}
+
+function openSshVersion() {
+  if (!isAbsolute(SSH_BIN)) return Promise.resolve(undefined)
+  return new Promise(resolve => {
+    execFile(SSH_BIN, ['-V'], { windowsHide: true, timeout: 1000, maxBuffer: 4096 }, (error, stdout, stderr) => {
+      resolve(error ? undefined : /OpenSSH[_A-Za-z0-9.,-]+/.exec(stderr || stdout)?.[0])
+    })
+  })
+}
+
 function connectionDiagnosis(text, translate = msg) {
-  if (/remote host identification has changed/iu.test(text)) return { code: 'host-key-changed', message: translate('主机指纹已变化。先通过云控制台核对新指纹，再更新本机的主机信任记录。', 'The host fingerprint changed. Verify it through the cloud console before updating known_hosts.') }
+  if (/remote host identification has changed/iu.test(text)) return { code: 'host-key-changed', fingerprints: reportedHostFingerprints(text), message: translate('主机指纹已变化。先通过云控制台核对新指纹，再更新本机的主机信任记录。', 'The host fingerprint changed. Verify it through the cloud console before updating known_hosts.') }
   if (/no [^\n]+ host key is known[^\n]*strict checking/iu.test(text)) return { code: 'host-key-unknown', message: translate('本机尚未信任这台主机的密钥。请通过云控制台核对指纹，再将已验证的密钥加入本机的主机信任记录。', 'This host has no trusted key on this computer. Verify its fingerprint in the cloud console before adding the verified key to known_hosts.') }
   if (/no matching host key type/iu.test(text)) return { code: 'host-key-algorithm', message: translate('本机和服务器没有共同支持的主机密钥算法。请检查服务器的 OpenSSH 和主机密钥配置。', 'The client and server do not share a host key algorithm. Check the server’s OpenSSH and host key configuration.') }
   if (/host key verification failed/iu.test(text)) return { code: 'host-key-failed', message: translate('主机指纹校验失败。请核对服务器指纹与本机的主机信任记录。', 'Host key verification failed. Check the server fingerprint and local known_hosts.') }
@@ -640,6 +655,7 @@ function changedConnection() {
 
 function sameConnectionSettings(a, b) {
   return a !== undefined && b !== undefined && sameBinding(bindingOf(a), bindingOf(b))
+    && (a.readOnly === true) === (b.readOnly === true)
     && normalizeHostKeyPolicy(a.hostKeyPolicy) === normalizeHostKeyPolicy(b.hostKeyPolicy)
     && (a.authMode === 'key'
       ? a.keyPath === b.keyPath && a.passphrase === b.passphrase
@@ -774,6 +790,8 @@ async function connectHandler(ctx, req, res) {
         ok: false,
         code: outcome.code,
         message: outcome.message,
+        fingerprints: outcome.fingerprints,
+        openSsh: await openSshVersion(),
         terminalId: terminal.id,
         terminalTitle: terminal.info?.title,
         terminalState: terminal.info?.state,
@@ -948,6 +966,7 @@ async function saveCredentialHandler(ctx, req, res) {
       ...binding,
       keyPath: keyPath ?? '',
       hostKeyPolicy: normalizeHostKeyPolicy(body.hostKeyPolicy),
+      readOnly: typeof body.readOnly === 'boolean' ? body.readOnly : current?.readOnly === true,
       ...(nextPassword === undefined ? (sameTarget && typeof current?.password === 'string' ? { password: current.password } : {}) : { password: nextPassword }),
       ...(nextPassphrase === undefined ? (sameTarget && typeof current?.passphrase === 'string' ? { passphrase: current.passphrase } : {}) : { passphrase: nextPassphrase }),
     }
@@ -959,7 +978,7 @@ async function saveCredentialHandler(ctx, req, res) {
     let invalidated = 0
     for (const connection of [...connections.values()]) {
       if (connection.hostId !== hostId) continue
-      if (!sameBinding(bindingOf(connection), binding)) {
+      if (!sameBinding(bindingOf(connection), binding) || (current?.readOnly === true) !== payload.readOnly) {
         invalidated += invalidateHostConnections(hostId)
         break
       }
@@ -1958,6 +1977,9 @@ async function fsUploadHandler(ctx, req, res) {
   try {
     const resolved = await resolveFsTarget(ctx, res, hostId)
     if (!resolved.ok) return
+    if (resolved.record.readOnly === true) {
+      return writeJson(res, 403, { ok: false, code: 'read-only', message: msg('只读主机禁止上传。', 'Uploads are disabled for read-only servers.') })
+    }
     target = resolved.target
     const assertStillConnected = async () => {
       const current = await readRecord(ctx, hostId)
@@ -2443,6 +2465,12 @@ function registerTools(ctx) {
     async execute(args, exec) {
       const connection = connectionFor(exec)
       if (connection === undefined) throw new Error(msg('当前没有可用的 SSH 连接，请先在右侧栏连接一台主机。', 'No SSH connection is available; connect a host in the right sidebar first.'))
+      const assertWritable = async () => {
+        if ((await readRecord(ctx, connection.hostId))?.readOnly === true) {
+          throw new Error(msg('只读主机禁止执行聊天命令。', 'Chat commands are disabled for read-only servers.'))
+        }
+      }
+      await assertWritable()
       const rawCommand = typeof args?.command === 'string' ? args.command : ''
       // 允许换行与制表符：模型经常写多行脚本（set -e / 备份 / 分段输出）。
       // 只拒绝真正危险的 C0 控制字符（NUL、BEL、ESC 等），它们能注入终端转义序列。
@@ -2484,6 +2512,7 @@ function registerTools(ctx) {
       // 或又连了同一台主机把旧连接替换掉）。这里必须重新解析一次，
       // 并且只接受「仍是同一个连接对象」的结果——不能自动改到新连接上，
       // 否则用户批准的是 A，命令却发到了 B。
+      await assertWritable()
       const current = connectionFor(exec)
       if (current === undefined) {
         throw new Error(msg(

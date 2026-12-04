@@ -85,10 +85,13 @@ describe('连接失败识别', () => {
   })
 
   test('SSH 退出后仍根据终端输出识别指纹变化', async () => {
-    const terminal = fakeTerminal('WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!\nHost key verification failed.')
+    const fingerprint = 'SHA256:' + 'A'.repeat(43)
+    const terminal = fakeTerminal('WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!\nThe fingerprint for the ED25519 key sent by the remote host is\n' + fingerprint + '.\nHost key verification failed.')
     terminal.info.state = 'exited'
     const result = await waitForConnection(terminal, {}, terminal.mark())
     assert.equal(result.code, 'host-key-changed')
+    assert.equal(result.fingerprints.presented, fingerprint)
+    assert.equal(result.fingerprints.previous, undefined)
     assert.match(result.message, /核对新指纹/u)
   })
 

@@ -8,6 +8,8 @@ English | [简体中文](./README.zh.md)
 
 ## Features
 
+- **Server organization and transfers** — Group, pin, or search servers, export settings, and manage favorite folders. Read-only mode blocks plugin uploads and chat commands. Select up to 20 files for sequential upload with per-file confirmation. Each server also has local activity history and a copyable connection report.
+
 - **Native private-key picker** — no more pasting paths by hand. Click **Browse…**, choose a folder, pick the file from the list, and the absolute path is filled in automatically.
 - **Live connection health** — checked every 30 seconds; `✓ Connected` / `✗ Unresponsive` shown directly on the server card.
 - **Reconnect in the original chat** — return to the previous chat and select **Reconnect in this chat** to restore its SSH tools.
