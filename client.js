@@ -14,9 +14,17 @@ window.__ModuleLoader__.load({
     // 每台主机上次由插件创建的会话 id，用于从其他聊天返回。
     // 不发消息、不消耗 token；只是记住入口，避免空白会话从列表中被过滤后找不到。
     const SESSION_MAP_KEY = 'dsh.ssh-servers.session-map.v1'
+    const SHARED_SESSION_PREFIX = 'dsh.ssh-servers.shared-session:'
     const MAX_PROFILES = 30
 
     const zh = {
+      selectForChat: "选入共享聊天",
+      sessionHosts: "当前聊天的主机",
+      sessionOffline: "待连接",
+      openSharedChat: "在同一会话中打开",
+      addToChat: "加入当前聊天",
+      removeFromChat: "移出",
+      sharedReady: "共享聊天已就绪。可以在聊天里按主机名称指定操作对象。",
       cancelConnect: "取消连接",
       cancellingConnect: "正在取消…",
       connectionCancelled: "已取消连接。",
@@ -240,6 +248,13 @@ window.__ModuleLoader__.load({
     }
 
     const en = {
+      selectForChat: "Select for shared chat",
+      sessionHosts: "Hosts in this chat",
+      sessionOffline: "Disconnected",
+      openSharedChat: "Open in one chat",
+      addToChat: "Add to this chat",
+      removeFromChat: "Remove",
+      sharedReady: "The shared chat is ready. Use the host names to specify the targets.",
       cancelConnect: "Cancel connection",
       cancellingConnect: "Cancelling…",
       connectionCancelled: "Connection cancelled.",
@@ -1775,6 +1790,9 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             return undefined
           })
           const [profiles, setProfiles] = useState(() => loadProfiles())
+          const [selectedHosts, setSelectedHosts] = useState([])
+          const [sharedChatLink, setSharedChatLink] = useState(undefined)
+          const batchRunning = useRef(false)
           const [diagnosis, setDiagnosis] = useState(null)
           const [openActivity, setOpenActivity] = useState({})
           const [, refreshActivity] = useState(0)
@@ -2210,7 +2228,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             }
           }
 
-          const connect = async (profile, reconnectSession) => {
+          const connect = async (profile, reconnectSession, shared = false) => {
             if (connectionAttempt.current !== null) return
             const startedAt = Date.now()
             setDiagnosis(null)
@@ -2219,8 +2237,10 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             connectionAttempt.current = attempt
             setConnecting(profile.id)
             setBusy(profile.id)
-            setError('')
-            setNotice('')
+            if (!shared) {
+              setError('')
+              setNotice('')
+            }
             let createdSession
             let keepSession = false
             try {
@@ -2240,6 +2260,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                   name: profile.name,
                   ...bindingOfProfile(profile),
                   sessionId: createdSession,
+                  shared: shared || isSharedSession(createdSession),
                 })
               } catch (failure) {
                 const apiFailure = failure instanceof ApiError ? failure : undefined
@@ -2261,8 +2282,12 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                   // 终端还在 ≠ 已登录：例如缺少私钥口令时终端停在口令提示处。
                   // 标记为「认证未完成」，不显示已连接、不展开文件浏览，只保留进入该聊天手动处理的入口。
                   connStamp.current[profile.id] = Date.now()
-                  setChatReady(previous => ({ ...previous, [profile.id]: { sessionId: createdSession, pending: true } }))
+                  setChatReady(previous => ({ ...previous, [profile.id]: { sessionId: createdSession, pending: true, terminalId: apiFailure.data.terminalId } }))
                   setLiveConn(previous => ({ ...previous, [profile.id]: { state: 'pending', connected: false } }))
+                  if (shared) {
+                    rememberSession(profile.id, createdSession)
+                    return { retained: true, message: apiFailure.message }
+                  }
                   revealPanel()
                   const hint = createdSession === sessionId
                     ? text(tt, 'retryTerminalKept', '终端已保留，可在当前聊天的终端手动处理。')
@@ -2275,12 +2300,13 @@ For destructive operations (deleting files, changing system config, reboot/shutd
               keepSession = true
               result = 'Ok'
               // 连接成功：生成检查提示并复制到系统剪贴板（不填入聊天输入框）。
-              const prompt = buildPrompt(profile, ctx.locale.getLocale()?.active ?? 'zh')
+              const prompt = shared ? undefined : buildPrompt(profile, ctx.locale.getLocale()?.active ?? 'zh')
               connStamp.current[profile.id] = Date.now()
               rememberSession(profile.id, createdSession)
               const copied = reconnectSession === undefined && await copyToClipboard(prompt)
               setChatReady(previous => ({ ...previous, [profile.id]: { sessionId: createdSession, prompt } }))
               setLiveConn(previous => ({ ...previous, [profile.id]: { state: 'alive', connected: true, sessionId: createdSession } }))
+              if (shared) return { retained: true }
               revealPanel()
               setNotice(reconnectSession !== undefined
                 ? `${text(tt, 'reconnected', '原聊天已重新连接，SSH 工具已恢复。')} · ${profile.name}`
@@ -2291,6 +2317,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
               if (reconnectSession === undefined && createdSession !== undefined && !keepSession) {
                 try { await ctx.uiWorkspace.archiveSession(createdSession) } catch { /* 已打开或无法归档。 */ }
               }
+              if (shared) return { cancelled: attempt.cancelled, message: formatError(failure) }
               if (mounted.current) {
                 if (attempt.cancelled) setNotice(text(tt, 'connectionCancelled', zh.connectionCancelled))
                 else setError(text(tt, 'connectFailed', '连接失败') + '：' + formatError(failure))
@@ -2300,7 +2327,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
               if (mounted.current) refreshActivity(value => value + 1)
               connectionAttempt.current = null
               if (mounted.current) {
-                setBusy(null)
+                if (!shared) setBusy(null)
                 setConnecting(null)
                 setCancelling(false)
               }
@@ -2352,11 +2379,73 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             } catch { /* 忽略 */ }
           }
 
+          const sessionProfiles = typeof sessionId === 'string'
+            ? profiles.filter(profile => readRememberedSession(profile.id) === sessionId || chatReady[profile.id]?.sessionId === sessionId)
+            : []
+          const selectedProfiles = profiles.filter(profile => selectedHosts.includes(profile.id))
+          const isSharedSession = target => {
+            try { return localStorage.getItem(SHARED_SESSION_PREFIX + target) === '1' } catch { return false }
+          }
+
+          const connectSelection = async (joinCurrent) => {
+            if (batchRunning.current || connectionAttempt.current !== null || busy !== null) return
+            batchRunning.current = true
+            setBusy('batch')
+            setError('')
+            setNotice('')
+            let target = joinCurrent ? sessionId : undefined
+            let retained = false
+            const issues = []
+            const completed = new Set()
+            try {
+              if (!joinCurrent) {
+                const created = await ctx.sessions.create(workspaceId === undefined ? {} : { workspaceId })
+                target = typeof created === 'string' ? created : created?.sessionId
+              }
+              if (typeof target !== 'string') throw new Error(text(tt, 'noSessionId', zh.noSessionId))
+              for (const profile of selectedProfiles) {
+                if (!mounted.current) break
+                if (liveConn[profile.id]?.sessionId === target && liveConn[profile.id]?.userControl !== true) continue
+                const outcome = await connect(profile, target, true)
+                retained ||= outcome?.retained === true
+                if (outcome?.retained) {
+                  try { localStorage.setItem(SHARED_SESSION_PREFIX + target, '1') } catch { /* 当前连接仍要求明确主机。 */ }
+                }
+                if (outcome?.cancelled) break
+                if (outcome?.message) issues.push(`${profile.name} · ${outcome.message}`)
+                else if (outcome?.retained) completed.add(profile.id)
+              }
+              if (mounted.current) {
+                setSelectedHosts(previous => previous.filter(id => !completed.has(id)))
+                if (retained) {
+                  if (!joinCurrent) setSharedChatLink(target)
+                  if (!joinCurrent && !issues.length) {
+                    await openChat(target, false)
+                  } else {
+                    revealPanel()
+                  }
+                  if (!issues.length) setNotice(text(tt, 'sharedReady', zh.sharedReady))
+                }
+                if (issues.length) setError(issues.join('\n'))
+              }
+            } catch (failure) {
+              if (mounted.current) setError(formatError(failure))
+            } finally {
+              if (!joinCurrent && typeof target === 'string' && !retained) {
+                try { await ctx.uiWorkspace.archiveSession(target) } catch { /* 会话可能已被打开。 */ }
+              }
+              batchRunning.current = false
+              if (mounted.current) {
+                setBusy(null)
+              }
+            }
+          }
+
           /**
            * 主动断开通到该主机的 SSH 连接并关闭插件打开的终端。
            * 后端按「会话」定位连接；当前聊天可能属于另一台主机。
            */
-          const disconnect = async (profile, targetSession) => {
+          const disconnect = async (profile, targetSession, removeFromChat = false) => {
             if (typeof targetSession !== 'string' || targetSession === '') {
               setError(text(tt, 'disconnectNoSession', '找不到该主机的会话，无法断开。请关闭右侧终端标签。'))
               return
@@ -2365,10 +2454,11 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             setError('')
             setNotice('')
             try {
-              await api('disconnect', { sessionId: targetSession })
+              await api('disconnect', { sessionId: targetSession, hostId: profile.id })
               recordActivity(profile.id, 'Disconnect', 'Ok')
               if (mounted.current) refreshActivity(value => value + 1)
               forgetConnection(profile.id)
+              if (removeFromChat) forgetSession(profile.id)
               setNotice(text(tt, 'disconnected', '已断开连接，终端已关闭。'))
             } catch (failure) {
               recordActivity(profile.id, 'Disconnect', 'Failed')
@@ -2376,8 +2466,9 @@ For destructive operations (deleting files, changing system config, reboot/shutd
               // 后端可能因为「用户已接管终端」而拒绝；这种情况下连接其实也已撤销，
               // 前端状态需要同步清掉，避免卡片一直显示「已连接」。
               const apiFailure = failure instanceof ApiError ? failure : undefined
-              if (apiFailure?.data?.code === 'user-control' || apiFailure?.data?.code === 'not-connected') {
+              if (['user-control', 'not-connected', 'cleanup-failed'].includes(apiFailure?.data?.code)) {
                 forgetConnection(profile.id)
+                if (removeFromChat) forgetSession(profile.id)
               }
               if (mounted.current) {
                 setError(`${text(tt, 'disconnectFailed', '断开失败')}：${formatError(failure)}`)
@@ -2385,6 +2476,27 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             } finally {
               if (mounted.current) setBusy(null)
             }
+          }
+
+          const removeFromSession = async profile => {
+            if (liveConn[profile.id]?.sessionId === sessionId) {
+              await disconnect(profile, sessionId, true)
+              return
+            }
+            const chat = chatReady[profile.id]
+            if (chat?.pending && chat.sessionId === sessionId) {
+              setBusy(profile.id)
+              try {
+                await api('close-terminal', { sessionId, terminalId: chat.terminalId })
+              } catch (failure) {
+                setError(formatError(failure))
+                return
+              } finally {
+                setBusy(null)
+              }
+            }
+            forgetSession(profile.id)
+            forgetConnection(profile.id)
           }
 
           const statusLine = (profile) => {
@@ -2621,6 +2733,15 @@ For destructive operations (deleting files, changing system config, reboot/shutd
               h('div', { className: 'dsh-ssh-card-top' },
                 h('div', { style: { minWidth: 0 } },
                   h('div', { className: 'dsh-ssh-name' },
+                    h('input', {
+                      type: 'checkbox', checked: selectedHosts.includes(profile.id),
+                      disabled: busy !== null || !connectable,
+                      'aria-label': `${text(tt, 'selectForChat', zh.selectForChat)} · ${profile.name}`,
+                      onChange: event => {
+                        const checked = event.target.checked
+                        setSelectedHosts(previous => checked ? [...previous, profile.id] : previous.filter(id => id !== profile.id))
+                      },
+                    }),
                     liveConn[profile.id]?.state === 'alive'
                       ? h('span', { className: 'dsh-ssh-namecheck', title: text(tt, 'connected', '已连接') }, '✓ ')
                       : (liveConn[profile.id]?.state === 'unresponsive'
@@ -2787,6 +2908,32 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 onClick: beginAdd,
               }, `+ ${text(tt, 'add', '添加主机')}`),
             ),
+            sessionProfiles.length > 0 ? h('div', { className: 'dsh-ssh-field' },
+              h('strong', null, text(tt, 'sessionHosts', zh.sessionHosts)),
+              ...sessionProfiles.map(profile => h('div', { key: profile.id, className: 'dsh-ssh-actions' },
+                profile.name, ' · ',
+                liveConn[profile.id]?.sessionId === sessionId
+                  ? text(tt, 'connected', zh.connected)
+                  : text(tt, 'sessionOffline', zh.sessionOffline),
+                h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost', disabled: busy !== null,
+                  onClick: () => void removeFromSession(profile),
+                }, text(tt, 'removeFromChat', zh.removeFromChat)),
+              )),
+            ) : null,
+            selectedProfiles.length > 0 && form === null ? h('div', { className: 'dsh-ssh-actions' },
+              h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-primary',
+                disabled: busy !== null || selectedProfiles.length < 2,
+                onClick: () => void connectSelection(false),
+              }, `${text(tt, 'openSharedChat', zh.openSharedChat)} (${selectedProfiles.length})`),
+              sessionProfiles.length > 0 ? h('button', { type: 'button', className: 'dsh-ssh-btn',
+                disabled: busy !== null,
+                onClick: () => void connectSelection(true),
+              }, text(tt, 'addToChat', zh.addToChat)) : null,
+            ) : null,
+            sharedChatLink !== undefined && sharedChatLink !== sessionId ? h('button', {
+              type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null,
+              onClick: () => void openChat(sharedChatLink, false),
+            }, text(tt, 'openChat', zh.openChat)) : null,
             error !== '' ? h('div', { className: 'dsh-ssh-banner', role: 'alert' },
               h('span', null, error),
               h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost', 'aria-label': '关闭错误提示', onClick: () => setError('') }, '×'),

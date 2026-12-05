@@ -1,4 +1,11 @@
 {
+  "selectForChat": "Select for shared chat",
+  "sessionHosts": "Hosts in this chat",
+  "sessionOffline": "Disconnected",
+  "openSharedChat": "Open in one chat",
+  "addToChat": "Add to this chat",
+  "removeFromChat": "Remove",
+  "sharedReady": "The shared chat is ready. Use the host names to specify the targets.",
   "cancelConnect": "Cancel connection",
   "cancellingConnect": "Cancelling…",
   "connectionCancelled": "Connection cancelled.",

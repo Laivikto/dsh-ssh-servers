@@ -30,6 +30,7 @@ const SESSION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/u
 
 /** 已连接终端：按 Session 保存，命令工具只处理当前聊天的连接。 */
 const connections = new Map()
+const sessionGuards = new Map()
 /** 正在认证或认证失败后保留给用户手动处理的终端；插件卸载时一并清理。 */
 const pendingTerminals = new Map()
 const pendingConnects = new Map()
@@ -735,10 +736,8 @@ async function connectHandler(ctx, req, res) {
       }
     }
     const agent = await resolveSessionAgent(ctx, sessionId)
-    const previous = connections.get(String(agent.id))
-    if (previous !== undefined && previous.hostId !== hostId) {
-      return writeJson(res, 409, { ok: false, code: 'session-host-mismatch', message: msg('这个聊天已连接另一台主机。请为该主机打开独立聊天。', 'This chat is connected to another host. Open a separate chat for this host.') })
-    }
+    const key = connectionKey(agent.id, hostId)
+    const previous = connections.get(key)
     if (attempt.cancelled) return writeJson(res, 409, changedConnection())
     const terminal = await openSessionTerminal(ctx, agent, {
       name: record.name ?? body.name,
@@ -746,12 +745,12 @@ async function connectHandler(ctx, req, res) {
     })
     attempt.terminal = terminal
     if (attempt.cancelled) return writeJson(res, 409, changedConnection())
-    for (const [oldTerminal, oldSession] of pendingTerminals) {
-      if (oldSession !== sessionId) continue
+    for (const [oldTerminal, pending] of pendingTerminals) {
+      if (pending.sessionId !== sessionId || pending.hostId !== hostId) continue
       pendingTerminals.delete(oldTerminal)
       closeAgentTerminal(oldTerminal)
     }
-    pendingTerminals.set(terminal, sessionId)
+    pendingTerminals.set(terminal, { sessionId, hostId })
     const shellName = terminal.info?.shell?.name ?? ''
     const command = buildSshCommand({
       shellName,
@@ -809,32 +808,38 @@ async function connectHandler(ctx, req, res) {
       connectedAt: Date.now(),
       sessionId,
     }
-    if (previous !== undefined && connections.get(String(agent.id)) === previous) {
-      dropConnection(agent.id, previous)
-      closeAgentTerminal(previous.terminal)
-    }
     // SSH 正常退出时本地 shell 会被上面的条件命令关闭；异常断线时仍可能回到本地
     // Shell。这里监视明确的断线文本并撤销连接，避免聊天工具把本地 Shell 当成远端。
     const monitor = setInterval(() => {
-      if (connections.get(String(agent.id)) !== connection) {
+      if (connections.get(key) !== connection) {
         clearInterval(monitor)
         return
       }
       if (terminal.info?.state !== 'running') {
-        dropConnection(agent.id, connection)
+        dropConnection(key, connection)
         return
       }
       const screen = readScreenText(terminal, 60)
       // 复用全局断线特征正则，避免两份正则日后改不同步
       if (looksDisconnected(screen)) {
-        dropConnection(agent.id, connection)
+        dropConnection(key, connection)
       }
     }, 1500)
     monitor.unref?.()
     connection.monitor = monitor
-    connection.guardDispose = installToolGuard(agent)
+    const agentId = String(agent.id)
+    let guard = sessionGuards.get(agentId)
+    if (guard === undefined) {
+      guard = { dispose: installToolGuard(agent), requireTarget: false }
+      sessionGuards.set(agentId, guard)
+    }
+    guard.requireTarget ||= body.shared === true || sessionConnections(agentId).some(item => item.hostId !== hostId)
     pendingTerminals.delete(terminal)
-    connections.set(String(agent.id), connection)
+    connections.set(key, connection)
+    if (previous !== undefined) {
+      dropConnection(key, previous)
+      closeAgentTerminal(previous.terminal)
+    }
     keepTerminal = true
     // 同一主机只保留最新的一条连接（界面提示「已有终端会被替换」）：
     // 每次连接都新建聊天，旧聊天里的连接若不撤销，旧聊天仍可对该主机执行命令，
@@ -873,15 +878,19 @@ async function disconnectHandler(ctx, req, res) {
   const body = parsed.body
   const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : ''
   if (!SESSION_PATTERN.test(sessionId)) return writeJson(res, 400, { ok: false, code: 'invalid-session' })
+  if (typeof body.hostId !== 'string' || !ID_PATTERN.test(body.hostId)) {
+    return writeJson(res, 400, { ok: false, code: 'invalid-host-id' })
+  }
   try {
     const agent = await resolveSessionAgent(ctx, sessionId)
-    const connection = connections.get(String(agent.id))
+    const key = connectionKey(agent.id, body.hostId)
+    const connection = connections.get(key)
     if (connection === undefined) return writeJson(res, 404, { ok: false, code: 'not-connected', message: msg("该聊天没有已建立的 SSH 连接。", "No established SSH connection for this chat.") })
     if (connection.terminal.info?.control !== 'agent') {
-      dropConnection(agent.id, connection)
+      dropConnection(key, connection)
       return writeJson(res, 409, { ok: false, code: 'user-control', message: msg("你已接管终端；连接工具已停用，请直接在终端中退出 ssh 或关闭终端标签。", "You have taken over the terminal; connection tools are disabled. Exit ssh in the terminal or close the terminal tab.") })
     }
-    dropConnection(agent.id, connection)
+    dropConnection(key, connection)
     try {
       await connection.terminal.close()
       return writeJson(res, 200, { ok: true })
@@ -908,14 +917,13 @@ async function closeTerminalHandler(ctx, req, res) {
     if (terminalController === undefined || typeof terminalController.close !== 'function') {
       return writeJson(res, 503, { ok: false, code: 'terminal-unavailable', message: msg("终端服务不可用。", "The terminal service is unavailable.") })
     }
-    const connection = connections.get(String(agent.id))
-    if (connection !== undefined && connection.terminal.id === terminalId) {
-      dropConnection(agent.id, connection)
+    for (const [key, connection] of connections) {
+      if (String(connection.agent?.id) === String(agent.id) && connection.terminal.id === terminalId) dropConnection(key, connection)
     }
     try {
       await terminalController.close(agent, terminalId)
-      for (const pending of pendingTerminals.keys()) {
-        if (pending.id === terminalId) pendingTerminals.delete(pending)
+      for (const [terminal, pending] of pendingTerminals) {
+        if (pending.sessionId === sessionId && terminal.id === terminalId) pendingTerminals.delete(terminal)
       }
       return writeJson(res, 200, { ok: true })
     } catch (error) {
@@ -2215,6 +2223,7 @@ function installToolGuard(agent) {
     const tools = agent.ctx?.tools
     if (tools === undefined || typeof tools.guard !== 'function') return undefined
     const allowed = new Set([
+      'ssh_session_hosts',
       'ssh_terminal_read',
       'ssh_terminal_run',
       'web_search',
@@ -2234,14 +2243,23 @@ function installToolGuard(agent) {
   }
 }
 
-function dropConnection(agentId, connection) {
-  if (connection !== undefined) {
-    clearInterval(connection.monitor)
-    try { connection.guardDispose?.() } catch { /* guard 已随 agent 释放。 */ }
+function connectionKey(agentId, hostId) {
+  return JSON.stringify([String(agentId), hostId])
+}
+
+function sessionConnections(agentId) {
+  return [...connections.values()].filter(connection => String(connection.agent?.id) === String(agentId))
+}
+
+function dropConnection(key, connection) {
+  clearInterval(connection.monitor)
+  if (connections.get(key) !== connection) return
+  connections.delete(key)
+  const agentId = String(connection.agent?.id)
+  if (sessionConnections(agentId).length === 0) {
+    try { sessionGuards.get(agentId)?.dispose?.() } catch { /* guard 已随 agent 释放。 */ }
+    sessionGuards.delete(agentId)
   }
-  // 只删除「仍是这条连接」的映射，避免把同一聊天里新建立的连接误删。
-  const key = String(agentId)
-  if (connection === undefined || connections.get(key) === connection) connections.delete(key)
 }
 
 /**
@@ -2273,16 +2291,15 @@ function truncateText(text, max = 30000) {
  * 只认「本会话自己建立的连接」：SSH 工具仅在插件新建的那个聊天里可用，
  * 其他聊天不应具备远程执行能力，避免在无关对话里误操作服务器。
  */
-function connectionFor(exec) {
+function connectionFor(exec, hostId) {
   const agentId = exec?.agent?.id
   if (agentId === undefined) return undefined
-  const connection = connections.get(String(agentId))
-  if (connection === undefined) return undefined
-  if (connection.terminal.info?.state !== 'running') {
-    dropConnection(agentId, connection)
-    return undefined
+  if (hostId === undefined && sessionGuards.get(String(agentId))?.requireTarget) {
+    throw new Error(msg('此聊天需明确指定主机。请先调用 ssh_session_hosts 查看主机 ID；用户意图不明确时请询问。', 'Specify a host for this chat. Call ssh_session_hosts for host IDs and ask the user if the intended host is unclear.'))
   }
-  return connection
+  const candidates = hostId === undefined ? sessionConnections(agentId) : [connections.get(connectionKey(agentId, hostId))]
+  const connection = candidates[0]
+  return connection?.terminal.info?.state === 'running' && describeConnection(connection).alive ? connection : undefined
 }
 
 /**
@@ -2397,7 +2414,7 @@ function registerTools(ctx) {
     toolDisposers.push(tools.register(definition, {
       // 只在「本会话建立了连接」时注册：SSH 工具仅对插件新建的那个聊天可见，
       // 其他聊天不继承远程执行能力。
-      when: (context) => connections.has(String(context.agent.id)),
+      when: (context) => sessionGuards.has(String(context.agent.id)),
     }))
   }
   const textOutput = (label) => ({
@@ -2413,8 +2430,23 @@ function registerTools(ctx) {
     },
     render: (_args, value) => [{
       type: 'text',
-      text: typeof value?.text === 'string' ? value.text : `${label}没有返回内容。`,
+      text: typeof value?.text === 'string' ? [value.server, value.text].filter(Boolean).join('\n') : `${label}没有返回内容。`,
     }],
+  })
+  const hostTarget = { type: 'string', maxLength: 64, description: '目标主机 ID。共享聊天中必填，用 ssh_session_hosts 查询。' }
+  register({
+    name: 'ssh_session_hosts',
+    description: '只读列出当前聊天的 SSH 主机及其目标 ID。用户未明确指定目标时，先询问用户，不要猜测目标。',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+    output: textOutput('SSH 主机列表'),
+    isConcurrencySafe: () => true,
+    async execute(_args, exec) {
+      const hosts = sessionConnections(exec.agent.id).filter(connection => describeConnection(connection).alive)
+      return {
+        connected: hosts.length > 0,
+        text: JSON.stringify(hosts.map(({ hostId, name, username, host, port }) => ({ hostId, name, target: `${username}@${host}:${port}` }))),
+      }
+    },
   })
   register({
     name: 'ssh_terminal_read',
@@ -2422,6 +2454,7 @@ function registerTools(ctx) {
     parameters: {
       type: 'object',
       properties: {
+        hostId: hostTarget,
         lines: { type: 'integer', minimum: 1, maximum: 300, description: '读取最近多少行，默认 120。' },
       },
       additionalProperties: false,
@@ -2429,7 +2462,7 @@ function registerTools(ctx) {
     output: textOutput('SSH 终端读取'),
     isConcurrencySafe: () => true,
     async execute(args, exec) {
-      const connection = connectionFor(exec)
+      const connection = connectionFor(exec, args?.hostId)
       if (connection === undefined) throw new Error(msg('当前没有可用的 SSH 连接，请先在右侧栏连接一台主机。', 'No SSH connection is available; connect a host in the right sidebar first.'))
       const count = Number.isInteger(args?.lines) ? Math.min(300, Math.max(1, args.lines)) : 120
       await connection.terminal.drain().catch(() => {})
@@ -2453,6 +2486,7 @@ function registerTools(ctx) {
     parameters: {
       type: 'object',
       properties: {
+        hostId: hostTarget,
         command: { type: 'string', minLength: 1, maxLength: 8192, description: '要在远端 SSH 终端执行的一条完整命令。' },
         purpose: { type: 'string', maxLength: 300, description: '给用户看的一句话目的，例如“查看发行版和内核版本”。' },
       },
@@ -2463,7 +2497,7 @@ function registerTools(ctx) {
     isConcurrencySafe: () => false,
     timeoutMs: 330_000,
     async execute(args, exec) {
-      const connection = connectionFor(exec)
+      const connection = connectionFor(exec, args?.hostId)
       if (connection === undefined) throw new Error(msg('当前没有可用的 SSH 连接，请先在右侧栏连接一台主机。', 'No SSH connection is available; connect a host in the right sidebar first.'))
       const assertWritable = async () => {
         if ((await readRecord(ctx, connection.hostId))?.readOnly === true) {
@@ -2513,7 +2547,7 @@ function registerTools(ctx) {
       // 并且只接受「仍是同一个连接对象」的结果——不能自动改到新连接上，
       // 否则用户批准的是 A，命令却发到了 B。
       await assertWritable()
-      const current = connectionFor(exec)
+      const current = connectionFor(exec, connection.hostId)
       if (current === undefined) {
         throw new Error(msg(
           '批准期间 SSH 连接已断开或已被撤销，命令未执行。请重新连接后再试。',
@@ -2653,6 +2687,8 @@ export const __test__ = {
   saveCredentialHandler,
   deleteCredentialHandler,
   connectHandler,
+  disconnectHandler,
+  registerTools,
   connectionDiagnosis,
   uploadDestination,
   sftpPath,

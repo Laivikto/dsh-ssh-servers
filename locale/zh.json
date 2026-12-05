@@ -1,4 +1,11 @@
 {
+  "selectForChat": "选入共享聊天",
+  "sessionHosts": "当前聊天的主机",
+  "sessionOffline": "待连接",
+  "openSharedChat": "在同一会话中打开",
+  "addToChat": "加入当前聊天",
+  "removeFromChat": "移出",
+  "sharedReady": "共享聊天已就绪。可以在聊天里按主机名称指定操作对象。",
   "cancelConnect": "取消连接",
   "cancellingConnect": "正在取消…",
   "connectionCancelled": "已取消连接。",

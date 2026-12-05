@@ -70,6 +70,76 @@ function fakeConnection({ hostId, host, control = 'agent', connectedAt = Date.no
 
 afterEach(() => { T.connections.clear() })
 
+test('共享聊天按主机路由，断开及确认竞态均不会影响另一台主机', async () => {
+  const sessionId = 'session-shared'
+  const hosts = ['h-first', 'h-second']
+  const agent = {
+    id: 'shared-agent',
+    ctx: { tools: { guard: () => { guards++; return () => { guards-- } } } },
+  }
+  let guards = 0
+  const records = new Map()
+  for (const hostId of hosts) {
+    records.set(T.recordKey(hostId), { kind: 'grant', payload: {
+      name: hostId, host: `${hostId}.example.invalid`, port: 22, username: 'tester',
+      authMode: 'password', password: 'test-only',
+    } })
+  }
+  const tools = new Map()
+  const terminals = []
+  let onApproval
+  const ctx = fakeCtx(records, {
+    sessionController: { resolveAgent: async () => ({ agent }) },
+    terminalController: {
+      async openForAgent() {
+        const terminal = fakeConnection({ host: String(terminals.length) }).terminal
+        terminal.drain = async () => {}
+        terminal.write = async () => { terminal.writes = (terminal.writes ?? 0) + 1 }
+        terminal.mark = () => ({ lines: () => ({ lines: ['Authenticated to test.'] }), dispose() {} })
+        terminals.push(terminal)
+        return terminal
+      },
+    },
+    tools: { register: definition => { tools.set(definition.name, definition); return () => {} } },
+    userQuestions: { async ask() {
+      await onApproval()
+      return { answers: [{ id: 'confirm', selected: ['允许执行'] }] }
+    } },
+  })
+  const disconnect = async hostId => {
+    const res = fakeRes()
+    await T.disconnectHandler(ctx, fakeReq({ hostId, sessionId }), res)
+    return res.status
+  }
+  T.registerTools(ctx)
+  try {
+    for (const hostId of hosts) {
+      const { password, ...binding } = records.get(T.recordKey(hostId)).payload
+      const res = fakeRes()
+      await T.connectHandler(ctx, fakeReq({ ...binding, hostId, sessionId, shared: true }), res)
+      assert.equal(res.status, 200)
+    }
+    assert.equal(guards, 1)
+    const exec = { agent }
+    const list = await tools.get('ssh_session_hosts').execute({}, exec)
+    assert.deepEqual(JSON.parse(list.text).map(host => host.hostId), hosts)
+    const read = tools.get('ssh_terminal_read')
+    await assert.rejects(read.execute({}, exec), /明确指定主机/)
+    await assert.rejects(read.execute({ hostId: hosts[1] }, { agent: { id: 'other' } }), /没有可用/)
+    assert.match((await read.execute({ hostId: hosts[1] }, exec)).server, /h-second/)
+    onApproval = async () => assert.equal(await disconnect(hosts[0]), 200)
+    await assert.rejects(tools.get('ssh_terminal_run').execute({ hostId: hosts[0], command: 'hostname' }, exec), /批准期间/)
+    assert.equal(terminals[0].writes, 1)
+    assert.equal(terminals[1].writes, 1)
+    assert.equal(terminals[1].closed, false)
+    assert.equal(guards, 1)
+    await assert.rejects(read.execute({}, exec), /明确指定主机/)
+  } finally {
+    for (const hostId of hosts) await disconnect(hostId)
+  }
+  assert.equal(guards, 0)
+})
+
 test('认证期间删除或改址会废弃尚未登记的 SSH 终端', async () => {
   for (const action of ['delete', 'edit']) {
     const hostId = `h-pending-${action}`
