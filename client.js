@@ -151,6 +151,7 @@ window.__ModuleLoader__.load({
       copyPrompt: '复制巡检提示词',
       copyPromptHint: '将 SSH 巡检提示词复制到剪贴板',
       fsTitle: '远程文件',
+      backupTitle: "配置备份与恢复",
       backupExport: "导出主机配置",
       backupImport: "导入主机配置",
       backupPreview: "新增 {add} 台 · 重复 {duplicates} 台 · 超出上限 {overflow} 台",
@@ -373,6 +374,7 @@ window.__ModuleLoader__.load({
       copyPrompt: 'Copy inspection prompt',
       copyPromptHint: 'Copy the SSH inspection prompt to the clipboard',
       fsTitle: 'Remote files',
+      backupTitle: "Backup and restore",
       backupExport: "Export server settings",
       backupImport: "Import server settings",
       backupPreview: "{add} new · {duplicates} duplicates · {overflow} over limit",
@@ -581,6 +583,26 @@ window.__ModuleLoader__.load({
       .dsh-ssh-header-btn:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
       .dsh-ssh-header-btn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
       .dsh-ssh-header-btn svg{flex:0 0 auto;display:block}
+      .dsh-ssh-head{padding:12px 0 14px;border-bottom:1px solid var(--dsw-alias-border-l1);align-items:center;flex-wrap:wrap}
+      .dsh-ssh-head>div{flex:1 1 160px;min-width:0}
+      .dsh-ssh-title{font-size:20px;letter-spacing:-.02em}
+      .dsh-ssh-card{position:relative;padding:14px;gap:12px;border-radius:14px;border-inline-start:3px solid var(--dsw-alias-border-l2);box-shadow:0 2px 6px rgb(0 0 0 / 5%)}
+      .dsh-ssh-card[data-connected="true"]{border-inline-start-color:var(--dsw-alias-state-success-primary)}
+      .dsh-ssh-name{font-size:17px;font-weight:650;overflow-wrap:anywhere}
+      .dsh-ssh-card-top{flex-wrap:wrap;align-items:center}
+      .dsh-ssh-card-top>div{min-width:0;max-width:100%}
+      .dsh-ssh-chip{font-size:11px;padding:3px 8px;margin-top:0}
+      .dsh-ssh-btn{min-height:32px;line-height:1.3}
+      .dsh-ssh-btn[aria-pressed="true"]{color:var(--dsw-alias-brand-primary);border-color:currentColor}
+      .dsh-ssh-root summary{cursor:pointer;padding:5px 0;color:var(--dsw-alias-label-secondary)}
+      .dsh-ssh-root summary:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
+      .dsh-ssh-utilities{border-bottom:1px solid var(--dsw-alias-border-l1);padding-bottom:6px}
+      .dsh-ssh-utilities[open]>summary{margin-bottom:6px}
+      .dsh-ssh-tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px}
+      .dsh-ssh-tools :is(input,select){min-width:0;width:100%;box-sizing:border-box}
+      .dsh-ssh-card details ul{padding-inline-start:20px;max-height:14rem;overflow:auto;overflow-wrap:anywhere}
+      .dsh-ssh-root>*,.dsh-ssh-card>*{min-width:0;flex-shrink:0}
+      @container (max-width:340px){.dsh-ssh-card{padding:10px;gap:8px}.dsh-ssh-card .dsh-ssh-spacer{display:none}.dsh-ssh-actions{row-gap:6px}}
       @container (max-width:340px){.dsh-ssh-grid2{grid-template-columns:1fr}}
     `
 
@@ -2595,7 +2617,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                   : null,
               )
               : null
-            return h('div', { className: 'dsh-ssh-card', key: profile.id },
+            return h('div', { className: 'dsh-ssh-card', key: profile.id, 'data-connected': String(isAlive) },
               h('div', { className: 'dsh-ssh-card-top' },
                 h('div', { style: { minWidth: 0 } },
                   h('div', { className: 'dsh-ssh-name' },
@@ -2783,7 +2805,8 @@ For destructive operations (deleting files, changing system config, reboot/shutd
               }, text(tt, 'copyDiagnostics', '复制连接诊断')),
             ) : null,
             renderForm(),
-            form === null ? h('div', { className: 'dsh-ssh-field' },
+            form === null ? h('details', { className: 'dsh-ssh-utilities' },
+              h('summary', null, text(tt, 'backupTitle', zh.backupTitle)),
               h('input', { ref: backupInput, type: 'file', accept: '.json,application/json', hidden: true,
                 onChange: event => { const file = event.target.files[0]; event.target.value = ''; void previewImport(file) },
               }),
@@ -2805,7 +2828,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 ),
               ) : null,
             ) : null,
-            profiles.length > 0 && form === null ? h('div', { className: 'dsh-ssh-field' },
+            profiles.length > 0 && form === null ? h('div', { className: 'dsh-ssh-field dsh-ssh-tools' },
               h('input', {
                 type: 'search', value: hostQuery, onChange: event => setHostQuery(event.target.value),
                 'aria-label': text(tt, 'searchHosts', '搜索主机名称或分组'),

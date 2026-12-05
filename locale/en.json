@@ -134,6 +134,7 @@
   "copyPrompt": "Copy inspection prompt",
   "copyPromptHint": "Copy the SSH inspection prompt to the clipboard",
   "fsTitle": "Remote files",
+  "backupTitle": "Backup and restore",
   "backupExport": "Export server settings",
   "backupImport": "Import server settings",
   "backupPreview": "{add} new · {duplicates} duplicates · {overflow} over limit",

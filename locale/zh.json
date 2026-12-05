@@ -134,6 +134,7 @@
   "copyPrompt": "复制巡检提示词",
   "copyPromptHint": "将 SSH 巡检提示词复制到剪贴板",
   "fsTitle": "远程文件",
+  "backupTitle": "配置备份与恢复",
   "backupExport": "导出主机配置",
   "backupImport": "导入主机配置",
   "backupPreview": "新增 {add} 台 · 重复 {duplicates} 台 · 超出上限 {overflow} 台",
