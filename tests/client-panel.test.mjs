@@ -305,7 +305,7 @@ test('共享会话保存组合、对比部分失败、只重连离线主机并�
   })
   const panel = loadPanel(routes, { profiles: [PROFILE, other], sessionId, lastSession: sessionId })
   await panel.view.flush()
-  assert.match(textOf(panel.view.tree), /面板 2\.2\.0 · 后端 2\.1\.0/u)
+  assert.match(textOf(panel.view.tree), /面板 2\.3\.0 · 后端 2\.1\.0/u)
   assert.match(textOf(panel.view.tree), /请重启 DSH/u)
   assert.match(textOf(panel.view.tree), /1\/2 台在线/u)
   for (const checkbox of [...walk(panel.view.tree)].filter(node => node.props['aria-label']?.startsWith('选入共享聊天'))) {
@@ -832,4 +832,45 @@ test('启用 24 小时趋势时每次仅请求资源并从相邻快照计算 CPU
   assert.equal(findComponent(section.tree, 'ResourceTrend'), undefined)
   assert.equal(buttonByText(section.tree, '5 分钟'), undefined)
   assert.equal([...panel.intervals.values()].some(timer => timer.delay === 300000), false)
+})
+
+test('文件浏览器从已加载目录开始聊天并保存重连上下文', async () => {
+  const opened = []
+  const { routes } = baseRoutes({ 'fs-list': () => ({ ok: true, path: '/srv/demo', parent: '/srv', entries: [] }) })
+  const panel = loadPanel(routes, { openSession: id => { opened.push(id) } })
+  await connectFirst(panel)
+  buttonByText(panel.view.tree, '远程文件').props.onClick()
+  await panel.view.flush()
+  const file = findComponent(panel.view.tree, 'FileBrowserSection')
+  const browser = panel.runtime.mount(file.type, file.props)
+  await browser.flush()
+  buttonByText(browser.tree, '在此目录开始聊天').props.onClick()
+  await panel.view.flush()
+  const request = panel.calls.filter(row => row.name === 'connect').at(-1).body
+  assert.equal(request.projectPath, '/srv/demo')
+  assert.equal(opened.at(-1), request.sessionId)
+  assert.equal(JSON.parse(panel.storage.get('dsh.ssh-servers.chat-context:' + request.sessionId)).projectPath, '/srv/demo')
+})
+
+test('导入勾选的 OpenSSH 别名并保留密钥路径，跳板机禁止勾选', async () => {
+  const row = { name: 'work', username: 'dev', host: 'host.example', port: 2222, keyPath: '/keys/dev', hostKeyPolicy: 'strict', skipped: [] }
+  const { routes } = baseRoutes({
+    'ssh-config': () => ({ ok: true, rows: [row, { ...row, name: 'jump', skipped: ['proxyjump'] }] }),
+    credentials: () => STATUS_OK,
+  })
+  const panel = loadPanel(routes, { profiles: [] })
+  await panel.view.flush()
+  buttonByText(panel.view.tree, '从 ~/.ssh/config 导入').props.onClick()
+  await panel.view.flush()
+  const checks = [...walk(panel.view.tree)].filter(node => node.props.type === 'checkbox')
+  assert.equal(checks.length, 2)
+  assert.equal(checks[1].props.disabled, true)
+  checks[0].props.onChange({ target: { checked: true } })
+  await panel.view.flush()
+  buttonByText(panel.view.tree, '导入选中主机').props.onClick()
+  await panel.view.flush()
+  const saved = JSON.parse(panel.storage.get('dsh.ssh-servers.v1'))
+  assert.equal(saved.length, 1)
+  assert.equal(saved[0].keyPath, row.keyPath)
+  assert.equal(panel.calls.find(call => call.name === 'credentials').body.hostKeyPolicy, 'strict')
 })

@@ -626,3 +626,67 @@ describe('登录判定', () => {
     assert.deepEqual(writes, ['pw\r'])
   })
 })
+
+test('OpenSSH 导入按顺序应用 Host 规则并标出不支持的别名', () => {
+  const rows = T.parseOpenSshConfig([
+    'Host prod db', ' HostName server.example', ' User first', ' Port=2200',
+    ' IdentityFile "~/.ssh/project key"', 'Host db', ' ProxyJump gateway',
+    'Host * !db', ' User fallback', ' StrictHostKeyChecking accept-new',
+  ].join('\n'), 'local')
+  assert.deepEqual(rows.map(r => [r.name, r.host, r.username, r.port, r.hostKeyPolicy, r.skipped]), [
+    ['prod', 'server.example', 'first', 2200, 'accept-new', []],
+    ['db', 'server.example', 'first', 2200, 'strict', ['proxyjump']],
+  ])
+  assert.equal(rows[0].keyPath, path.join(os.homedir(), '.ssh/project key'))
+  assert.throws(() => T.parseOpenSshConfig('Match exec placeholder', 'local'), /Match/)
+  assert.deepEqual(T.parseOpenSshConfig('Include parts/*\nHost dev', 'local')[0].skipped, ['include'])
+})
+
+test('连接完成前切换项目目录或准备 tmux，失败时保留旧连接', async () => {
+  const hostId = 'h-project'
+  const sessionId = 'session-project'
+  const binding = { host: 'server.invalid', username: 'test', port: 22, authMode: 'password' }
+  const records = new Map([[T.recordKey(hostId), { kind: 'grant', payload: { ...binding, password: 'sample' } }]])
+  const writes = []
+  let setupExit = 0
+  const tools = new Map()
+  const agent = { id: 'agent-project' }
+  const ctx = fakeCtx(records, {
+    sessionController: { resolveAgent: async () => ({ agent }) },
+    tools: { register: definition => { tools.set(definition.name, definition); return () => {} } },
+    terminalController: { openForAgent: async () => {
+      const terminal = fakeConnection({ host: hostId }).terminal
+      terminal.drain = async () => {}
+      let lines = []
+      terminal.write = async line => {
+        writes.push(line)
+        const marker = line.match(/__DSH_DONE_[a-z0-9_]+__/u)?.[0]
+        lines = marker ? [marker + ' ' + setupExit] : ['Authenticated to test.']
+      }
+      terminal.mark = () => ({ dispose() {}, lines: () => ({ lines }) })
+      return terminal
+    } },
+  })
+  T.registerTools(ctx)
+  const connect = async options => {
+    const res = fakeRes()
+    await T.connectHandler(ctx, fakeReq({ hostId, sessionId, ...binding, ...options }), res)
+    return res
+  }
+  try {
+    assert.equal((await connect({ projectPath: '/srv/bad\tname' })).status, 400)
+    assert.equal(writes.length, 0)
+    const projectPath = "/srv/user's project"
+    assert.equal((await connect({ projectPath })).status, 200)
+    assert.ok(writes.some(line => line.startsWith('cd ' + T.posixQuote(projectPath) + ';')))
+    const old = [...T.connections.values()][0]
+    setupExit = 1
+    assert.equal((await connect({ projectPath: '/missing' })).status, 409)
+    assert.equal([...T.connections.values()][0], old)
+    assert.equal((await connect({ tmux: true })).status, 409)
+    setupExit = 0
+    assert.equal((await connect({ tmux: true })).status, 200)
+    assert.equal(writes.at(-1), 'exec tmux attach-session -t =dsh-h-project\r')
+    await assert.rejects(tools.get('ssh_terminal_run').execute({ command: 'pwd' }, { agent }), /tmux/)
+  } finally { await T.disconnectHandler(ctx, fakeReq({ hostId, sessionId }), fakeRes()) }
+})

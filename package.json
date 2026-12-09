@@ -1,7 +1,7 @@
 {
   "name": "@laivikto/dsh-ssh-servers",
-  "version": "2.2.0",
-  "description": "SSH server manager for DeepSeek Harness: saved key/password connections, native key-file picker, live connection health, IPv4/IPv6 display, a task prompt copied to the clipboard, and remote file browsing.",
+  "version": "2.3.0",
+  "description": "SSH host management for DeepSeek Harness with shared chats, OpenSSH config import, remote project chats, tmux, SFTP and Linux diagnostics.",
   "type": "module",
   "main": "index.js",
   "license": "MIT",

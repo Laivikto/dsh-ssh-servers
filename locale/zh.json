@@ -298,5 +298,14 @@
   "authPendingHint": "终端已打开但尚未登录成功，文件浏览与 AI 命令不可用。可在对应聊天的终端里手动完成登录，或修正凭据后重新连接。",
   "userControl": "已手动接管",
   "userControlHint": "你在终端里手动输入后，该终端改由你控制，插件无法再写入命令。点击「连接」可重新建立由插件控制的连接。",
-  "connectionReset": "连接目标已修改，旧连接已断开；请重新连接。"
+  "connectionReset": "连接目标已修改，旧连接已断开；请重新连接。",
+  "sshConfig": "从 ~/.ssh/config 导入",
+  "sshEmpty": "没有可导入的具名主机。",
+  "sshBlocked": "需手动配置",
+  "sshNoKey": "导入后请编辑认证方式或填写密钥路径",
+  "sshApply": "导入选中主机",
+  "projectChat": "在此目录开始聊天",
+  "tmuxOpen": "打开或恢复 tmux 终端",
+  "newTerminalHint": "将替换该主机当前的 SSH 连接",
+  "sshExisting": "已导入"
 }

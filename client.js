@@ -17,10 +17,19 @@ window.__ModuleLoader__.load({
     const SHARED_SESSION_PREFIX = 'dsh.ssh-servers.shared-session:'
     const MAX_PROFILES = 30
     const SETS_KEY = 'dsh.ssh-servers.host-sets.v1'
-    const CLIENT_VERSION = '2.2.0'
+    const CLIENT_VERSION = '2.3.0'
     const SAMPLE_INTERVALS = [5, 10, 30, 60, 300]
 
     const zh = {
+      sshExisting: "已导入",
+      sshConfig: "从 ~/.ssh/config 导入",
+      sshEmpty: "没有可导入的具名主机。",
+      sshBlocked: "需手动配置",
+      sshNoKey: "导入后请编辑认证方式或填写密钥路径",
+      sshApply: "导入选中主机",
+      projectChat: "在此目录开始聊天",
+      tmuxOpen: "打开或恢复 tmux 终端",
+      newTerminalHint: "将替换该主机当前的 SSH 连接",
       savedSets: "服务器组合",
       setName: "组合名称",
       saveSet: "保存所选主机",
@@ -320,6 +329,15 @@ window.__ModuleLoader__.load({
     }
 
     const en = {
+      sshExisting: "Already imported",
+      sshConfig: "Import from ~/.ssh/config",
+      sshEmpty: "No named hosts to import.",
+      sshBlocked: "Configure manually",
+      sshNoKey: "Edit authentication or set a key path after import",
+      sshApply: "Import selected hosts",
+      projectChat: "Start chat in this directory",
+      tmuxOpen: "Open or resume tmux terminal",
+      newTerminalHint: "Replaces the current SSH connection for this host",
       savedSets: "Server sets",
       setName: "Set name",
       saveSet: "Save selected hosts",
@@ -1335,7 +1353,14 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           setTimeout(() => revealPanel(attempt + 1), 120 * (attempt + 1))
         }
 
-        function HeaderButton() {
+        function chatContext(id) {
+          try { return JSON.parse(localStorage.getItem('dsh.ssh-servers.chat-context:' + id)) }
+          catch { return null }
+        }
+
+        function HeaderButton({ sessionId } = {}) {
+          const context = chatContext(sessionId)
+          const caption = context?.projectPath ? context.name + ' · ' + context.projectPath : 'SSH'
           const label = text(t, 'openPanel', '打开 SSH 服务')
           // 样式由 apply() 一次性注入到 <head>，组件内不再重复插入 <style>
           return h('button', {
@@ -1343,7 +1368,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             onClick: openPanel,
           },
             h(SshIcon, { size: 16 }),
-            h('span', { className: 'dsh-ssh-header-text' }, 'SSH'),
+            h('span', { className: 'dsh-ssh-header-text', title: caption, style: { maxWidth: 'min(42vw, 320px)', overflow: 'hidden', textOverflow: 'ellipsis' } }, caption),
           )
         }
 
@@ -1733,6 +1758,9 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           h('code', { className: 'dsh-fs-path', title: path }, path),
         ),
         h('div', { className: 'dsh-ssh-field' },
+          props.onProject ? h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: props.projectBusy || loading || !loadedPath || loadedPath !== path,
+            title: text(tt, 'newTerminalHint', zh.newTerminalHint), onClick: () => void props.onProject(loadedPath),
+          }, text(tt, 'projectChat', zh.projectChat)) : null,
           favorites.length ? h('select', {
             'aria-label': text(tt, 'favoriteDirs', '目录收藏'), value: '', disabled: loading,
             onChange: event => { if (event.target.value) void load(event.target.value) },
@@ -2335,6 +2363,37 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           const [activeCardTools, setActiveCardTools] = useState({})
           const [, refreshActivity] = useState(0)
           const [importPreview, setImportPreview] = useState(null)
+          const [configRows, setConfigRows] = useState(null)
+          const loadConfig = async () => {
+            setBusy('ssh-config')
+            setError('')
+            setConfigRows(null)
+            setImportPreview(null)
+            try {
+              const { rows } = await api('ssh-config', {})
+              setConfigRows(rows.map(row => ({ ...row, selected: false, authMode: 'key' })))
+            } catch (failure) { setError(formatError(failure)) }
+            finally { setBusy(null) }
+          }
+          const importConfig = async () => {
+            setBusy('ssh-config')
+            setError('')
+            const next = [...profiles]
+            try {
+              for (const row of configRows) {
+                if (!row.selected || row.skipped.length || next.length >= MAX_PROFILES || next.some(p => importTarget(p) === importTarget(row))) continue
+                const profile = { ...backupProfile(row), id: newId(), keyPath: row.keyPath, updatedAt: Date.now() }
+                if (row.keyPath) await api('credentials', { hostId: profile.id, ...bindingOfProfile(profile),
+                  keyPath: row.keyPath, hostKeyPolicy: profile.hostKeyPolicy, name: profile.name })
+                next.push(profile)
+                saveProfiles(next)
+                setProfiles([...next])
+              }
+              setConfigRows(null)
+              setNotice(text(tt, 'backupSaved', zh.backupSaved))
+            } catch (failure) { setError(formatError(failure)) }
+            finally { setBusy(null) }
+          }
           const backupInput = useRef(null)
           const exportProfiles = () => {
             const servers = profiles.map(profile => {
@@ -2350,6 +2409,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             setTimeout(() => URL.revokeObjectURL(url), 1000)
           }
           const previewImport = async file => {
+            setConfigRows(null)
             setImportPreview(null)
             setError('')
             if (!file) return
@@ -2782,7 +2842,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             }
           }
 
-          const connect = async (profile, reconnectSession, shared = false, offlineOnly = false) => {
+          const connect = async (profile, reconnectSession, shared = false, offlineOnly = false, launch) => {
             if (connectionAttempt.current !== null) return
             const startedAt = Date.now()
             setDiagnosis(null)
@@ -2806,9 +2866,13 @@ For destructive operations (deleting files, changing system config, reboot/shutd
               }
               if (typeof createdSession !== 'string') throw new Error(text(tt, 'noSessionId', '新聊天没有返回会话 ID。'))
               if (attempt.cancelled) throw new Error()
+              const stored = reconnectSession && chatContext(reconnectSession)
+              const mode = launch ?? (stored?.binding === profileKey([profile]) ? stored : {})
               try {
                 attempt.sent = true
                 await api('connect', {
+                  ...(mode.tmux ? { tmux: true } : {}),
+                  ...(mode.projectPath ? { projectPath: mode.projectPath } : {}),
                   attemptId: attempt.id,
                   hostId: profile.id,
                   name: profile.name,
@@ -2855,13 +2919,19 @@ For destructive operations (deleting files, changing system config, reboot/shutd
               keepSession = true
               result = 'Ok'
               // 连接成功：生成检查提示并复制到系统剪贴板（不填入聊天输入框）。
-              const prompt = shared ? undefined : buildPrompt(profile, ctx.locale.getLocale()?.active ?? 'zh')
+              if (mode.projectPath || mode.tmux) {
+                try { localStorage.setItem('dsh.ssh-servers.chat-context:' + createdSession, JSON.stringify({
+                  binding: profileKey([profile]), name: profile.name, projectPath: mode.projectPath, tmux: mode.tmux,
+                })) } catch { /* Connection remains usable. */ }
+              }
+              const prompt = shared || mode.tmux || mode.projectPath ? undefined : buildPrompt(profile, ctx.locale.getLocale()?.active ?? 'zh')
               connStamp.current[profile.id] = Date.now()
               rememberSession(profile.id, createdSession)
-              const copied = reconnectSession === undefined && await copyToClipboard(prompt)
+              const copied = reconnectSession === undefined && prompt !== undefined && await copyToClipboard(prompt)
               setChatReady(previous => ({ ...previous, [profile.id]: { sessionId: createdSession, prompt } }))
               setLiveConn(previous => ({ ...previous, [profile.id]: { state: 'alive', connected: true, sessionId: createdSession } }))
               if (shared) return { retained: true }
+              if (mode.projectPath || mode.tmux) { await openChat(createdSession, false); return }
               revealPanel()
               setNotice(reconnectSession !== undefined
                 ? `${text(tt, 'reconnected', '原聊天已重新连接，SSH 工具已恢复。')} · ${profile.name}`
@@ -3337,6 +3407,8 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                     hostName: profile.name,
                     hostUser: profile.username,
                     hostAddr: profile.host,
+                    projectBusy: busy !== null,
+                    onProject: path => connect(profile, undefined, false, false, { projectPath: path }),
                     canUpload: profile.authMode === 'key' && profile.readOnly !== true,
                     bindingKey: profileKey([profile]),
                     onActivity: () => { if (mounted.current) refreshActivity(value => value + 1) },
@@ -3487,6 +3559,9 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                   storageKey: snapshotStorageKey(profile),
                 }) : null,
                 activeTool === 'hostSettings' ? h('div', { className: 'dsh-ssh-card-content dsh-ssh-actions' },
+                h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null || !connectable,
+                  title: label('newTerminalHint'), onClick: () => void connect(profile, undefined, false, false, { tmux: true }),
+                }, label('tmuxOpen')),
                 h('button', {
                   type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null,
                   'aria-pressed': profile.pinned === true,
@@ -3662,6 +3737,25 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null,
                   onClick: () => backupInput.current?.click() }, text(tt, 'backupImport', zh.backupImport)),
               ),
+              h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null, onClick: () => void loadConfig() }, label('sshConfig')),
+              configRows !== null ? h('div', { className: 'dsh-ssh-field' },
+                configRows.length ? null : h('p', null, label('sshEmpty')),
+                ...configRows.map((row, i) => {
+                  const duplicate = profiles.some(p => importTarget(p) === importTarget(row))
+                  const selected = configRows.filter(item => item.selected)
+                  const sameTarget = selected.some(item => item !== row && importTarget(item) === importTarget(row))
+                  return h('label', { key: row.name },
+                    h('input', { type: 'checkbox', checked: row.selected && !duplicate,
+                      disabled: busy !== null || duplicate || sameTarget || row.skipped.length > 0 || (!row.selected && profiles.length + selected.length >= MAX_PROFILES),
+                      onChange: e => setConfigRows(configRows.map((item, n) => n === i ? { ...item, selected: e.target.checked } : item)),
+                    }), row.name, ' · ', row.username, '@', row.host, ':', row.port, ' · ', row.keyPath || label('sshNoKey'),
+                    row.skipped.length ? ' · ' + label('sshBlocked') + ' (' + row.skipped.join(', ') + ')' : '',
+                    duplicate ? ' · ' + label('sshExisting') : '')
+                }),
+                h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null || !configRows.some(row => row.selected),
+                  onClick: () => void importConfig() }, label('sshApply')),
+                h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null, onClick: () => setConfigRows(null) }, label('cancel')),
+              ) : null,
               importPreview !== null ? h(React.Fragment, null,
                 h('p', { role: 'status' }, text(tt, 'backupPreview', zh.backupPreview)
                   .replace('{add}', accepted.length).replace('{duplicates}', importPreview.length - additions.length)
@@ -3737,7 +3831,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           id: 'ssh-servers',
           order: 35,
           locale: NS,
-          inject: () => ({}),
+          inject: sessionId => ({ sessionId }),
         }, HeaderButton)), 'ssh-servers: header button')
 
 

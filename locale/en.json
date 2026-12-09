@@ -298,5 +298,14 @@
   "authPendingHint": "The terminal is open but login has not succeeded, so file browsing and AI commands are unavailable. Finish logging in manually in that chat’s terminal, or fix the credentials and connect again.",
   "userControl": "Taken over",
   "userControlHint": "You typed in the terminal, so it is now under your control and the plugin can no longer write commands to it. Click \"Connect\" to open a new plugin-controlled connection.",
-  "connectionReset": "The connection target changed and the old connection was closed; please connect again."
+  "connectionReset": "The connection target changed and the old connection was closed; please connect again.",
+  "sshConfig": "Import from ~/.ssh/config",
+  "sshEmpty": "No named hosts to import.",
+  "sshBlocked": "Configure manually",
+  "sshNoKey": "Edit authentication or set a key path after import",
+  "sshApply": "Import selected hosts",
+  "projectChat": "Start chat in this directory",
+  "tmuxOpen": "Open or resume tmux terminal",
+  "newTerminalHint": "Replaces the current SSH connection for this host",
+  "sshExisting": "Already imported"
 }

@@ -12,7 +12,7 @@ import { execFile, spawn } from 'node:child_process'
 import { mkdtemp, open, readdir as readdirAsync, rm, rmdir, stat as statAsync } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { homedir, tmpdir } from 'node:os'
+import { homedir, tmpdir, userInfo } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import { Resolver } from 'node:dns/promises'
 import { isIP } from 'node:net'
@@ -447,6 +447,88 @@ function sshInvocation(shellName, bin = SSH_BIN) {
   return isCmdShell(shellName) ? cmdQuote(bin) : `& ${psQuote(bin)}`
 }
 
+function matchesHostPattern(name, pattern) {
+  let i = 0, j = 0, star = -1, retry = 0
+  while (i < name.length) {
+    if (pattern[j] === '?' || pattern[j] === name[i]) { i++; j++ }
+    else if (pattern[j] === '*') { star = j++; retry = i }
+    else if (star >= 0) { j = star + 1; i = ++retry }
+    else return false
+  }
+  while (pattern[j] === '*') j++
+  return j === pattern.length
+}
+
+// Evaluate only literal aliases and simple Host patterns. Never invoke ssh -G,
+// since evaluating an arbitrary configuration can execute Match exec.
+function parseOpenSshConfig(source, defaultUser) {
+  const blocks = [{ patterns: ['*'], options: [] }]
+  const aliases = new Set()
+  let block = blocks[0]
+  for (const raw of source.replace(/^\uFEFF/u, '').split(/\r?\n/u)) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) continue
+    const match = /^([a-z]+)(?:\s*=\s*|\s+)(.*)$/iu.exec(line)
+    if (!match) { block.options.push(['unsupported', '']); continue }
+    const key = match[1].toLowerCase()
+    const argument = match[2].trim()
+    const quoted = /^"([^"]*)"(?:\s+#.*)?$/u.exec(argument)
+    const value = quoted ? quoted[1] : argument.replace(/\s+#.*$/u, '').trim()
+    if (key === 'match') throw Error(msg('此文件使用 Match 条件，请手动添加主机。', 'This file uses Match conditions. Add hosts manually.'))
+    if (key === 'host') {
+      const patterns = value.split(/\s+/u)
+      if (!patterns.every(pattern => /^!?[a-z0-9._:*?-]+$/iu.test(pattern))) throw Error(msg('Host 模式无法解析。', 'Unsupported Host pattern.'))
+      block = { patterns, options: [] }
+      blocks.push(block)
+      for (const alias of patterns) if (/^[a-z0-9][a-z0-9._:-]*$/iu.test(alias)) aliases.add(alias.toLowerCase())
+    } else block.options.push([key, value])
+  }
+  if (aliases.size > 500) throw Error(msg('别名超过 500 个。', 'More than 500 aliases.'))
+  const rules = blocks.map(({ patterns, options }) => ({
+    patterns: patterns.map(pattern => ({ negative: pattern.startsWith('!'), glob: pattern.replace(/^!/u, '').toLowerCase() })), options,
+  }))
+  return [...aliases].map(name => {
+    const values = new Map()
+    const skipped = new Set()
+    for (const { patterns, options } of rules) {
+      const matches = patterns.filter(({glob}) => matchesHostPattern(name, glob))
+      if (!matches.length || matches.some(({negative}) => negative)) continue
+      for (const [key, value] of options) {
+        if (['hostname','user','port','identityfile','stricthostkeychecking','proxyjump','proxycommand'].includes(key)) {
+          if (key === 'identityfile' && values.has(key)) skipped.add(key)
+          if (!values.has(key)) values.set(key, value)
+        } else skipped.add(key)
+      }
+    }
+    const host = normalizeHost(values.get('hostname') ?? name)
+    const port = normalizePort(values.get('port') ?? 22)
+    const username = values.get('user') ?? defaultUser
+    const keyPath = normalizeKeyPath(values.get('identityfile'))
+    for (const key of ['proxyjump','proxycommand']) {
+      if (values.has(key) && values.get(key).toLowerCase() !== 'none') skipped.add(key)
+    }
+    if (values.has('identityfile') && (!keyPath || /[%$]/u.test(keyPath))) skipped.add('identityfile')
+    const policy = values.get('stricthostkeychecking')?.toLowerCase()
+    if (policy && !['yes','accept-new','ask'].includes(policy)) skipped.add('stricthostkeychecking')
+    if (!host || !port || !USER_PATTERN.test(username)) skipped.add('HostName/User/Port')
+    return { name, host, port, username, keyPath: keyPath ?? '', hostKeyPolicy: policy === 'accept-new' ? 'accept-new' : 'strict', skipped: [...skipped] }
+  })
+}
+
+async function sshConfigHandler(ctx, req, res) {
+  if (!(await readPostBody(ctx, req, res)).ok) return
+  let file
+  try {
+    file = await open(join(homedir(), '.ssh', 'config'), 'r')
+    const info = await file.stat()
+    if (!info.isFile() || info.size > 256 * 1024) throw Error(msg('配置须为 256 KiB 以内的普通文件。', 'Choose a regular config file up to 256 KiB.'))
+    const rows = parseOpenSshConfig(await file.readFile('utf8'), userInfo().username)
+    writeJson(res, 200, { ok: true, rows })
+  } catch (error) {
+    writeJson(res, 400, { ok: false, message: error.code ? msg('无法读取 ~/.ssh/config。', 'Could not read ~/.ssh/config.') : error.message })
+  } finally { await file?.close() }
+}
+
 function buildSshCommand({ shellName, host, port, username, authMode, hostKeyPolicy }) {
   const quote = shellQuoteFactory(shellName)
   const emptyConfig = process.platform === 'win32' ? 'NUL' : '/dev/null'
@@ -698,6 +780,12 @@ async function connectHandler(ctx, req, res) {
   const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : ''
   if (!ID_PATTERN.test(hostId)) return writeJson(res, 400, { ok: false, code: 'invalid-host-id', message: msg("服务器配置 ID 无效。", "Invalid server profile ID.") })
   if (!SESSION_PATTERN.test(sessionId)) return writeJson(res, 400, { ok: false, code: 'invalid-session', message: msg("会话 ID 无效。", "Invalid session ID.") })
+  const projectPath = body.projectPath
+  if (projectPath !== undefined && (typeof projectPath !== 'string' || normalizeRemotePath(projectPath) !== projectPath || /[\x00-\x1f\x7f]/u.test(projectPath))) {
+    return writeJson(res, 400, { ok: false, message: msg('项目目录无效。', 'Invalid project directory.') })
+  }
+  const tmux = body.tmux === true
+  if (projectPath && tmux) return writeJson(res, 400, { ok: false, message: msg('请分别打开项目聊天与 tmux 终端。', 'Open project chats and tmux terminals separately.') })
   if (connectLocks.has(sessionId) || pendingConnects.has(hostId)) {
     return writeJson(res, 409, { ok: false, code: 'connect-busy', message: msg("该聊天已有连接正在进行，请等待完成。", "A connection is already in progress for this chat; wait for it to finish.") })
   }
@@ -801,10 +889,31 @@ async function connectHandler(ctx, req, res) {
         terminalState: terminal.info?.state,
       })
     }
+    if (projectPath || tmux) {
+      const sessionName = 'dsh-' + hostId
+      const setup = tmux
+        ? 'tmux has-session -t =' + sessionName + ' 2>/dev/null || tmux new-session -d -s ' + sessionName
+        : 'cd ' + posixQuote(projectPath)
+      const result = await runAndCapture({ terminal }, setup, undefined, { timeoutMs: 8000, pollMs: 100 })
+      if (attempt.cancelled) return writeJson(res, 409, changedConnection())
+      if (result.exitCode !== 0) return writeJson(res, 409, { ok: false, message: tmux
+        ? msg('tmux 未启动，请确认远端已安装 tmux 且账号可创建会话。', 'Could not start tmux. Verify the remote installation and account permissions.')
+        : msg('无法进入项目目录。', 'Could not enter the project directory.') })
+      if (tmux) {
+        await terminal.write('exec tmux attach-session -t =' + sessionName + '\r')
+        await sleep(200)
+        if (attempt.cancelled) return writeJson(res, 409, changedConnection())
+        if (terminal.info?.state !== 'running' || looksDisconnected(readScreenText(terminal))) {
+          return writeJson(res, 409, { ok: false, message: msg('无法附加到 tmux 会话。', 'Could not attach to the tmux session.') })
+        }
+      }
+    }
     const connection = {
       terminal,
       agent,
       hostId,
+      tmux,
+      projectPath,
       name: safeName(latest.name ?? body.name),
       host: requested.host,
       port: requested.port,
@@ -2539,7 +2648,10 @@ function registerTools(ctx) {
       const hosts = sessionConnections(exec.agent.id).filter(connection => describeConnection(connection).alive)
       return {
         connected: hosts.length > 0,
-        text: JSON.stringify(hosts.map(({ hostId, name, username, host, port }) => ({ hostId, name, target: `${username}@${host}:${port}` }))),
+        text: JSON.stringify(hosts.map(({ hostId, name, username, host, port, projectPath, tmux }) => ({
+          hostId, name, target: `${username}@${host}:${port}`,
+          ...(projectPath ? { projectPath } : {}), ...(tmux ? { terminalMode: 'manual-tmux' } : {}),
+        }))),
       }
     },
   })
@@ -2594,6 +2706,7 @@ function registerTools(ctx) {
     async execute(args, exec) {
       const connection = connectionFor(exec, args?.hostId)
       if (connection === undefined) throw new Error(msg('当前没有可用的 SSH 连接，请先在右侧栏连接一台主机。', 'No SSH connection is available; connect a host in the right sidebar first.'))
+      if (connection.tmux) throw Error(msg("tmux 终端由你手动输入。", "This tmux terminal accepts manual input only."))
       const assertWritable = async () => {
         if ((await readRecord(ctx, connection.hostId))?.readOnly === true) {
           throw new Error(msg('只读主机禁止执行聊天命令。', 'Chat commands are disabled for read-only servers.'))
@@ -2683,6 +2796,7 @@ export function apply(ctx) {
     { path: `${API_ROOT}/credentials/status`, handler: (req, res) => credentialStatusHandler(ctx, req, res) },
     { path: `${API_ROOT}/credentials/delete`, handler: (req, res) => deleteCredentialHandler(ctx, req, res) },
     { path: `${API_ROOT}/resolve`, handler: (req, res) => resolveHandler(ctx, req, res) },
+    { path: `${API_ROOT}/ssh-config`, handler: (req, res) => sshConfigHandler(ctx, req, res) },
     { path: `${API_ROOT}/list-keys`, handler: (req, res) => listKeysHandler(ctx, req, res) },
     { path: `${API_ROOT}/connection-state`, handler: (req, res) => connectionStateHandler(ctx, req, res) },
     { path: `${API_ROOT}/fs-list`, handler: (req, res) => fsListHandler(ctx, req, res) },
@@ -2731,6 +2845,7 @@ export function apply(ctx) {
 
 /** 供测试使用的纯函数。 */
 export const __test__ = {
+  parseOpenSshConfig,
   buildSshCommand,
   msg,
   setLang,
