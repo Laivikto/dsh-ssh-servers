@@ -8,6 +8,14 @@
  * 运行：node scripts/check-pack.mjs
  */
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+
+const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+const clientSource = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+const clientVersion = clientSource.match(/const CLIENT_VERSION = '([^']+)'/u)?.[1]
+if (clientVersion !== manifest.version) {
+  throw new Error(`面板版本 ${clientVersion} 与包版本 ${manifest.version} 不一致。`)
+}
 
 const REQUIRED = ['index.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'package.json', 'LICENSE']
 const FORBIDDEN = [

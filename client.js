@@ -16,11 +16,38 @@ window.__ModuleLoader__.load({
     const SESSION_MAP_KEY = 'dsh.ssh-servers.session-map.v1'
     const SHARED_SESSION_PREFIX = 'dsh.ssh-servers.shared-session:'
     const MAX_PROFILES = 30
+    const SETS_KEY = 'dsh.ssh-servers.host-sets.v1'
+    const CLIENT_VERSION = '2.2.0'
+    const SAMPLE_INTERVALS = [5, 10, 30, 60, 300]
 
     const zh = {
+      savedSets: "服务器组合",
+      setName: "组合名称",
+      saveSet: "保存所选主机",
+      deleteSet: "删除组合",
+      resumeSet: "打开上次聊天",
+      newSetChat: "新建共享聊天",
+      sessionCount: "{online}/{total} 台在线",
+      retryOffline: "重连离线主机",
+      compareHosts: "对比主机巡检",
+      compareWorking: "正在采集巡检…",
+      compareTitle: "主机巡检对照",
+      compareHost: "主机",
+      compareTime: "采集时间",
+      compareStatus: "状态",
+      snapshotUnavailable: "巡检需要在线的密钥认证主机。",
+      versionInfo: "面板 {client} · 后端 {server}",
+      versionUnknown: "未识别",
+      versionMismatch: "面板与后端版本不同，请重启 DSH。",
+      hostElsewhere: "已连接到另一聊天",
+      noComparableHosts: "至少需要一台在线的密钥认证主机。",
+      closeNotice: "关闭提示",
       selectForChat: "选入共享聊天",
       sessionHosts: "当前聊天的主机",
-      sessionOffline: "待连接",
+      snapshotServicesShort: "服务",
+      sessionOffline: "离线",
+      sessionPending: "等待认证",
+      sessionChecking: "等待状态",
       openSharedChat: "在同一会话中打开",
       addToChat: "加入当前聊天",
       removeFromChat: "移出",
@@ -92,6 +119,51 @@ window.__ModuleLoader__.load({
       uploadSending: "正在传给插件",
       uploadRemote: "正在通过 SFTP 写入远端…",
       snapshotTitle: "巡检快照",
+      snapshotSettings: "巡检设置",
+      snapshotDetails: "服务与定时任务",
+      hostSettings: "主机管理",
+      fileCompare: "文本差异",
+      fileCompareHint: "选择本地文件，或输入同一台服务器上另一个文件的绝对路径。",
+      fileCompareInvalid: "请选择 256 KiB 以内的 UTF-8 文本文件。",
+      fileCompareLocal: "选择本地文件",
+      fileComparePath: "远程对比文件路径",
+      fileCompareRemote: "对比远程文件",
+      fileCompareIdentical: "逐行比较无差异。",
+      fileComparePartial: "仅显示前 1,000 行差异。",
+      fileCompareComplex: "变化范围过大，无法在侧栏内逐行对比。",
+      diagnosticUnknown: "未检测到",
+      diagnosticState: "运行状态",
+      diagnosticSubState: "子状态",
+      diagnosticPid: "主进程 PID",
+      diagnosticRestarts: "自动重启次数",
+      diagnosticResult: "执行结果",
+      diagnosticPorts: "主进程监听地址",
+      diagnosticLast: "上次触发",
+      diagnosticNext: "下次触发",
+      diagnosticJob: "触发服务",
+      diagnosticExit: "退出码",
+      diagnosticLogs: "最近日志",
+      diagnosticJobLogs: "任务服务日志",
+      diagnosticReport: "最新一期日报",
+      diagnosticReport_unreadable: "文件无法读取",
+      diagnosticReport_invalid: "JSON 或日报结构无效",
+      diagnosticReport_too_large: "文件超过 1 MiB",
+      diagnosticTimers: "定时器名（选填，空格或逗号分隔）",
+      diagnosticHttp: "本机 HTTP 探测端口（选填）",
+      diagnosticHttpPath: "HTTP 探测路径（默认为 /）",
+      diagnosticReportPath: "日报 JSON 绝对路径（选填）",
+      diagnosticCopy: "复制诊断摘要",
+      resourceTrend: "最近 24 小时资源趋势",
+      resourcePoll: "开启资源采样",
+      resourceInterval: "采样间隔",
+      resourceSeconds: "{value} 秒",
+      resourceMinutes: "{value} 分钟",
+      resourceTab: "资源趋势",
+      resourcePending: "至少采集两次后显示趋势。",
+      resourceCpu: "CPU 使用率",
+      resourceMemory: "内存使用率",
+      resourceDisk: "根分区使用率",
+      resourceLoad: "1 分钟负载",
       snapshotServices: "服务名（选填，空格或逗号分隔）",
       snapshotCapturing: "采集中…",
       snapshotCapture: "采集快照",
@@ -248,9 +320,33 @@ window.__ModuleLoader__.load({
     }
 
     const en = {
+      savedSets: "Server sets",
+      setName: "Set name",
+      saveSet: "Save selected hosts",
+      deleteSet: "Delete set",
+      resumeSet: "Open last chat",
+      newSetChat: "Start shared chat",
+      sessionCount: "{online}/{total} online",
+      retryOffline: "Reconnect offline hosts",
+      compareHosts: "Compare host health",
+      compareWorking: "Collecting snapshots…",
+      compareTitle: "Host health comparison",
+      compareHost: "Host",
+      compareTime: "Captured at",
+      compareStatus: "Status",
+      snapshotUnavailable: "Snapshots require a connected host using key authentication.",
+      versionInfo: "Panel {client} · Backend {server}",
+      versionUnknown: "Unavailable",
+      versionMismatch: "Panel and backend versions differ. Restart DSH.",
+      hostElsewhere: "Connected in another chat",
+      noComparableHosts: "Connect at least one host using key authentication.",
+      closeNotice: "Dismiss notice",
       selectForChat: "Select for shared chat",
       sessionHosts: "Hosts in this chat",
-      sessionOffline: "Disconnected",
+      snapshotServicesShort: "Services",
+      sessionOffline: "Offline",
+      sessionPending: "Authentication pending",
+      sessionChecking: "Checking status",
       openSharedChat: "Open in one chat",
       addToChat: "Add to this chat",
       removeFromChat: "Remove",
@@ -322,6 +418,51 @@ window.__ModuleLoader__.load({
       uploadSending: "Sending to the plugin",
       uploadRemote: "Writing to the server via SFTP…",
       snapshotTitle: "Health snapshot",
+      snapshotSettings: "Snapshot settings",
+      snapshotDetails: "Services and timers",
+      hostSettings: "Manage host",
+      fileCompare: "Text diff",
+      fileCompareHint: "Choose a local file or enter the absolute path of another file on this server.",
+      fileCompareInvalid: "Choose a UTF-8 text file up to 256 KiB.",
+      fileCompareLocal: "Choose local file",
+      fileComparePath: "Remote comparison file path",
+      fileCompareRemote: "Compare remote file",
+      fileCompareIdentical: "No line differences.",
+      fileComparePartial: "Showing the first 1,000 changed lines.",
+      fileCompareComplex: "Too many lines changed for an inline comparison.",
+      diagnosticUnknown: "Unavailable",
+      diagnosticState: "Active state",
+      diagnosticSubState: "Substate",
+      diagnosticPid: "Main PID",
+      diagnosticRestarts: "Automatic restarts",
+      diagnosticResult: "Result",
+      diagnosticPorts: "Main process listeners",
+      diagnosticLast: "Last trigger",
+      diagnosticNext: "Next trigger",
+      diagnosticJob: "Triggered service",
+      diagnosticExit: "Exit code",
+      diagnosticLogs: "Recent logs",
+      diagnosticJobLogs: "Job service logs",
+      diagnosticReport: "Latest edition",
+      diagnosticReport_unreadable: "File unreadable",
+      diagnosticReport_invalid: "Invalid JSON or edition structure",
+      diagnosticReport_too_large: "File exceeds 1 MiB",
+      diagnosticTimers: "Optional timer names, separated by spaces or commas",
+      diagnosticHttp: "Optional loopback HTTP port",
+      diagnosticHttpPath: "HTTP probe path (defaults to /)",
+      diagnosticReportPath: "Optional absolute path to report JSON",
+      diagnosticCopy: "Copy diagnostic summary",
+      resourceTrend: "Resource trends over the past 24 hours",
+      resourcePoll: "Enable resource sampling",
+      resourceInterval: "Sampling interval",
+      resourceSeconds: "{value} s",
+      resourceMinutes: "{value} min",
+      resourceTab: "Resource trends",
+      resourcePending: "Trends appear after at least two samples.",
+      resourceCpu: "CPU usage",
+      resourceMemory: "Memory usage",
+      resourceDisk: "Root filesystem usage",
+      resourceLoad: "1-minute load",
       snapshotServices: "Optional services, separated by spaces or commas",
       snapshotCapturing: "Capturing…",
       snapshotCapture: "Capture snapshot",
@@ -535,11 +676,6 @@ window.__ModuleLoader__.load({
       .dsh-ssh-chip-error{border-color:var(--dsw-alias-state-error-primary,#ef4444);color:var(--dsw-alias-state-error-primary,#ef4444)}
       .dsh-ssh-chip-idle{border-color:var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary)}
       /* 卡片内就地展开的文件浏览区块 */
-      .dsh-ssh-fs-wrap{margin-top:8px;padding-top:8px;border-top:1px dashed var(--dsw-alias-border-l1);display:flex;flex-direction:column;gap:8px;min-width:0}
-      .dsh-ssh-fs-toggle{display:flex;align-items:center;gap:6px;background:none;border:none;padding:2px 0;font:inherit;font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary);cursor:pointer;text-align:left;min-width:0}
-      .dsh-ssh-fs-toggle:hover{color:var(--dsw-alias-state-success-primary,#16a34a)}
-      .dsh-ssh-fs-caret{font-size:10px;color:var(--dsw-alias-label-secondary);flex:0 0 auto;width:10px}
-      .dsh-ssh-fs-badge{font-size:9.5px;font-weight:500;padding:1px 6px;border-radius:999px;border:1px solid var(--dsw-alias-state-success-primary,#16a34a);color:var(--dsw-alias-state-success-primary,#16a34a);flex:0 0 auto}
       .dsh-fs-section{display:flex;flex-direction:column;gap:8px;min-width:0}
       .dsh-fs-section-head{display:flex;align-items:flex-start;gap:8px;justify-content:space-between;min-width:0}
       .dsh-fs-section-title{margin:0;font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary)}
@@ -616,6 +752,48 @@ window.__ModuleLoader__.load({
       .dsh-ssh-tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px}
       .dsh-ssh-tools :is(input,select){min-width:0;width:100%;box-sizing:border-box}
       .dsh-ssh-card details ul{padding-inline-start:20px;max-height:14rem;overflow:auto;overflow-wrap:anywhere}
+      .dsh-ssh-card .dsh-ssh-note{font-size:12px;line-height:1.55}
+      .dsh-ssh-section{border-top:1px solid var(--dsw-alias-border-l1);min-width:0}
+      .dsh-ssh-section>summary,.dsh-ssh-section>.dsh-ssh-fs-toggle{
+        display:flex;align-items:center;gap:10px;box-sizing:border-box;width:100%;min-height:36px;
+        margin:0;padding:6px 4px;list-style:none;border:0;border-radius:6px;background:transparent;
+        font:inherit;font-size:13px;font-weight:650;line-height:20px;text-align:start;
+        color:var(--dsw-alias-label-primary);cursor:pointer;overflow-wrap:anywhere;
+      }
+      .dsh-ssh-section>summary::-webkit-details-marker{display:none}
+      .dsh-ssh-section>summary::before,.dsh-ssh-section>.dsh-ssh-fs-toggle::before{
+        content:"";flex:none;width:6px;height:6px;margin-inline:2px 3px;color:var(--dsw-alias-label-secondary);
+        border-block-start:1.5px solid;border-inline-end:1.5px solid;transform:rotate(45deg);
+      }
+      .dsh-ssh-section[open]>summary::before,.dsh-ssh-fs-toggle[aria-expanded="true"]::before{transform:rotate(135deg)}
+      .dsh-ssh-section>summary:hover,.dsh-ssh-section>.dsh-ssh-fs-toggle:hover{background:var(--dsw-alias-bg-layer-2)}
+      .dsh-ssh-section[open]>summary,.dsh-ssh-fs-toggle[aria-expanded="true"]{margin-bottom:8px}
+      .dsh-ssh-section>.dsh-ssh-fs-toggle:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
+      .dsh-ssh-root:dir(rtl) .dsh-ssh-section:not([open])>summary::before,
+      .dsh-ssh-root:dir(rtl) .dsh-ssh-fs-toggle[aria-expanded="false"]::before{transform:rotate(-45deg)}
+      .dsh-ssh-card-tools{display:flex;flex-wrap:wrap;gap:4px;padding-top:4px}
+      .dsh-ssh-card-tools>.dsh-ssh-btn{flex:1 0 auto;min-height:28px;padding:4px 8px;font-size:12px}
+      .dsh-ssh-card-tools>.dsh-ssh-btn:is([aria-expanded="true"],[aria-pressed="true"]){
+        border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-2);
+      }
+      .dsh-ssh-card-content{padding-top:8px;min-width:0}
+      .dsh-ssh-snapshot-body{display:grid;gap:12px;min-width:0}
+      .dsh-ssh-config .dsh-ssh-muted-placeholder::placeholder{opacity:.62}
+      .dsh-ssh-overview{min-width:0}
+      .dsh-ssh-overview-name{flex:1 1 8rem;min-width:0;overflow-wrap:anywhere}
+      .dsh-ssh-compare{overflow:auto;max-height:24rem;border:1px solid var(--dsw-alias-border-l1);border-radius:8px}
+      .dsh-ssh-compare table{width:100%;border-collapse:collapse;font-size:12px}
+      .dsh-ssh-compare caption,.dsh-ssh-compare th,.dsh-ssh-compare td{padding:6px 8px;text-align:start;vertical-align:top}
+      .dsh-ssh-compare th,.dsh-ssh-compare td{border-block-start:1px solid var(--dsw-alias-border-l1)}
+      .dsh-ssh-version{padding-block:8px;border-block-start:1px solid var(--dsw-alias-border-l1)}
+      .dsh-ssh-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px;margin:0}
+      .dsh-ssh-metric{padding:9px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;min-width:0}
+      .dsh-ssh-metric dd{margin:4px 0 0;font-size:13px;font-weight:620;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+      .dsh-ssh-config label{display:grid;gap:4px}
+      .dsh-ssh-tracking input[type="checkbox"]{width:auto;min-height:auto;accent-color:var(--dsw-alias-brand-primary)}
+      .dsh-ssh-tracking{display:flex;align-items:flex-start;gap:6px}
+      .dsh-ssh-diagnostic-list{display:grid;gap:5px}
+      .dsh-ssh-diagnostic-list .dsh-fs-preview-body{max-height:12rem;overflow:auto}
       .dsh-ssh-root>*,.dsh-ssh-card>*{min-width:0;flex-shrink:0}
       @container (max-width:340px){.dsh-ssh-card{padding:10px;gap:8px}.dsh-ssh-card .dsh-ssh-spacer{display:none}.dsh-ssh-actions{row-gap:6px}}
       @container (max-width:340px){.dsh-ssh-grid2{grid-template-columns:1fr}}
@@ -852,6 +1030,33 @@ window.__ModuleLoader__.load({
         localStorage.setItem(STORE_KEY, JSON.stringify(profiles.slice(0, MAX_PROFILES)))
       } catch {
         // 浏览器存储失败时仍保留内存状态。
+      }
+    }
+
+    function loadHostSets() {
+      try {
+        const sets = JSON.parse(localStorage.getItem(SETS_KEY))
+        return Array.isArray(sets) ? sets.filter(set =>
+          typeof set?.id === 'string' && typeof set.name === 'string'
+          && Array.isArray(set.hostIds) && set.hostIds.every(id => typeof id === 'string'),
+        ).slice(0, MAX_PROFILES) : []
+      } catch {
+        return []
+      }
+    }
+
+    function snapshotStorageKey(profile) {
+      return `dsh.ssh-servers.snapshots.v1:${profileKey([profile])}`
+    }
+
+    function snapshotServices(profile) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(snapshotStorageKey(profile)))
+        return typeof saved?.serviceText === 'string'
+          ? saved.serviceText.split(/[\s,，]+/u).filter(Boolean)
+          : []
+      } catch {
+        return []
       }
     }
 
@@ -1173,6 +1378,9 @@ For destructive operations (deleting files, changing system config, reboot/shutd
       const [notice, setNotice] = React.useState('')
       const [filter, setFilter] = React.useState('')
       const [previewFile, setPreviewFile] = React.useState(null)
+      const [comparison, setComparison] = React.useState(null)
+      const [comparePath, setComparePath] = React.useState('')
+      const compareInput = React.useRef(null)
       const [queuedUploads, setQueuedUploads] = React.useState([])
       const [finishedUploads, setFinishedUploads] = React.useState([])
       const [selectedUpload, setSelectedUpload] = React.useState(null)
@@ -1220,6 +1428,8 @@ For destructive operations (deleting files, changing system config, reboot/shutd
         previewSeq.current++
         const mine = ++listSeq.current
         setPreviewFile(null)
+        setComparison(null)
+        setComparePath('')
         setLoading(true)
         setError('')
         setNotice('')
@@ -1358,6 +1568,8 @@ For destructive operations (deleting files, changing system config, reboot/shutd
         if (hostId === undefined) return
         const full = path === '/' ? `/${entry.name}` : `${path}/${entry.name}`
         const mine = ++previewSeq.current
+        setComparison(null)
+        setComparePath('')
         setPreviewFile({ loading: true, name: entry.name, path: full, size: entry.size })
         try {
           const data = await api('fs-preview', { hostId, path: full })
@@ -1382,11 +1594,24 @@ For destructive operations (deleting files, changing system config, reboot/shutd
         }
       }
 
-      const download = async (entry) => {
+      const compare = async (readText) => {
+        const mine = ++previewSeq.current
+        setComparison({ busy: true })
+        try {
+          const other = await readText()
+          if (!alive.current || mine !== previewSeq.current) return
+          const rows = diffText(previewFile.text, other.text)
+          if (rows === null) throw new Error(text(tt, 'fileCompareComplex', zh.fileCompareComplex))
+          setComparison({ name: other.name, rows })
+        } catch (reason) {
+          if (alive.current && mine === previewSeq.current) setComparison({ error: formatError(reason) })
+        }
+      }
+
+      const download = async (entry, full = path === '/' ? `/${entry.name}` : `${path}/${entry.name}`) => {
         if (hostId === undefined) return
         setError('')
         setNotice('')
-        const full = path === '/' ? `/${entry.name}` : `${path}/${entry.name}`
         try {
           // 走二进制接口：直接拿字节流，省掉 base64 的 33% 膨胀与大字符串解析。
           const response = await fetch(apiUrl('fs-download-raw'), {
@@ -1692,11 +1917,61 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                     previewFile.mode ?? '',
                   ].filter(Boolean).join(' · ')),
               h('button', {
+                type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost', disabled: previewFile.loading,
+                onClick: () => void download(previewFile, previewFile.path),
+              }, text(tt, 'fsDownload', '下载')),
+              h('button', {
                 type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost',
                 // 关闭时同时作废在途请求：否则加载中关闭后，响应到达会把预览重新打开
                 onClick: () => { previewSeq.current++; setPreviewFile(null) },
               }, text(tt, 'fsPreviewClose', '关闭')),
             ),
+            previewFile.kind === 'text' && !previewFile.truncated && previewFile.size <= 262144
+              ? h('details', { className: 'dsh-ssh-field' },
+                h('summary', null, text(tt, 'fileCompare', zh.fileCompare)),
+                h('div', { className: 'dsh-ssh-note' }, text(tt, 'fileCompareHint', zh.fileCompareHint)),
+                h('input', { type: 'file', hidden: true, ref: compareInput, onChange: event => {
+                  const file = event.target.files?.[0]
+                  event.target.value = ''
+                  if (file) void compare(async () => {
+                    if (file.size > 262144) throw new Error(text(tt, 'fileCompareInvalid', zh.fileCompareInvalid))
+                    let value
+                    try { value = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()) } catch {
+                      throw new Error(text(tt, 'fileCompareInvalid', zh.fileCompareInvalid))
+                    }
+                    if (value.includes('\0')) throw new Error(text(tt, 'fileCompareInvalid', zh.fileCompareInvalid))
+                    return { name: file.name, text: value }
+                  })
+                } }),
+                h('div', { className: 'dsh-ssh-actions' },
+                  h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: comparison?.busy,
+                    onClick: () => compareInput.current?.click(),
+                  }, text(tt, 'fileCompareLocal', zh.fileCompareLocal)),
+                  h('input', { value: comparePath, maxLength: 4096, placeholder: '/etc/example.conf',
+                    'aria-label': text(tt, 'fileComparePath', zh.fileComparePath), onChange: event => setComparePath(event.target.value),
+                  }),
+                  h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: comparison?.busy || !comparePath.trim().startsWith('/'),
+                    onClick: () => void compare(async () => {
+                      const result = await api('fs-preview', { hostId, path: comparePath.trim() })
+                      if (result.kind !== 'text' || result.truncated || result.size > 262144) {
+                        throw new Error(text(tt, 'fileCompareInvalid', zh.fileCompareInvalid))
+                      }
+                      return result
+                    }),
+                  }, text(tt, 'fileCompareRemote', zh.fileCompareRemote)),
+                ),
+                comparison?.busy ? h('p', { role: 'status' }, text(tt, 'fsPreviewLoading', '读取中…')) : null,
+                comparison?.error ? h('p', { role: 'alert' }, comparison.error) : null,
+                comparison?.rows ? h('div', null,
+                  h('p', { className: 'dsh-ssh-note' }, `${previewFile.path} → ${comparison.name}`),
+                  comparison.rows.length ? h('pre', { className: 'dsh-fs-preview-body' },
+                    ...comparison.rows.slice(0, 1000).map(([mark, line], index) => h('span', {
+                      key: index, style: { display: 'block', background: mark === '+' ? 'rgba(32,155,100,.18)' : 'rgba(216,68,88,.19)' },
+                    }, `${mark} ${line}`)),
+                  ) : h('p', null, text(tt, 'fileCompareIdentical', zh.fileCompareIdentical)),
+                  comparison.rows.length > 1000 ? h('p', null, text(tt, 'fileComparePartial', zh.fileComparePartial)) : null,
+                ) : null,
+              ) : null,
             previewFile.truncated
               ? h('div', { className: 'dsh-fs-preview-note' }, text(tt, 'fsPreviewTruncated', '文件较大，仅显示前 1 MB'))
               : null,
@@ -1715,25 +1990,125 @@ For destructive operations (deleting files, changing system config, reboot/shutd
       )
     }
 
-    function SnapshotPanel({ hostId, storageKey, tt }) {
+    function diffText(original, comparison) {
+      if (original === comparison) return []
+      const left = original.split(/\r?\n/u)
+      const right = comparison.split(/\r?\n/u)
+      let start = 0
+      while (start < left.length && start < right.length && left[start] === right[start]) start++
+      let leftEnd = left.length
+      let rightEnd = right.length
+      while (leftEnd > start && rightEnd > start && left[leftEnd - 1] === right[rightEnd - 1]) {
+        leftEnd--
+        rightEnd--
+      }
+      const a = left.slice(start, leftEnd)
+      const b = right.slice(start, rightEnd)
+      if ((a.length + 1) * (b.length + 1) > 1_000_000) return null
+      const width = b.length + 1
+      const lengths = new Uint32Array((a.length + 1) * width)
+      for (let i = a.length - 1; i >= 0; i--) {
+        for (let j = b.length - 1; j >= 0; j--) {
+          lengths[i * width + j] = a[i] === b[j] ? 1 + lengths[(i + 1) * width + j + 1]
+            : Math.max(lengths[(i + 1) * width + j], lengths[i * width + j + 1])
+        }
+      }
+      const rows = []
+      let i = 0
+      let j = 0
+      while (i < a.length || j < b.length) {
+        if (i < a.length && j < b.length && a[i] === b[j]) { i++; j++; continue }
+        if (i < a.length && (j === b.length || lengths[(i + 1) * width + j] >= lengths[i * width + j + 1])) {
+          rows.push(['-', `${start + i + 1}  ${a[i++]}`])
+        } else {
+          rows.push(['+', `${start + j + 1}  ${b[j++]}`])
+        }
+      }
+      return rows
+    }
+
+    function SnapshotPanel({ hostId, storageKey, active, tt }) {
       const [history, setHistory] = React.useState(() => {
         try { return JSON.parse(localStorage.getItem(storageKey)) ?? {} } catch { return {} }
       })
       const [serviceText, setServiceText] = React.useState(typeof history.serviceText === 'string' ? history.serviceText : '')
+      const [timerText, setTimerText] = React.useState(history.timerText ?? '')
+      const [httpPort, setHttpPort] = React.useState(history.httpPort ?? '')
+      const [httpPath, setHttpPath] = React.useState(history.httpPath ?? '')
+      const [reportPath, setReportPath] = React.useState(history.reportPath ?? '')
+      const [tracking, setTracking] = React.useState(false)
+      const [activeSection, setActiveSection] = React.useState(null)
+      const sampleSeconds = SAMPLE_INTERVALS.includes(history.sampleSeconds) ? history.sampleSeconds : 300
+      const [diagnostics, setDiagnostics] = React.useState(null)
       const [busy, setBusy] = React.useState(false)
       const [feedback, setFeedback] = React.useState('')
+      const [trackingError, setTrackingError] = React.useState('')
+      const requesting = React.useRef(false)
+      const sampling = React.useRef(false)
+      const label = key => text(tt, key, zh[key])
+      const save = update => setHistory(previous => ({ ...previous, ...update(previous) }))
+      React.useEffect(() => {
+        try { localStorage.setItem(storageKey, JSON.stringify(history)) } catch { /* 当前面板仍保留快照。 */ }
+      }, [history, storageKey])
+
+      const windowMs = 24 * 60 * 60 * 1000
+      const sampleMs = sampleSeconds * 1000
+      const addSample = snapshot => save(previous => {
+        const samples = (Array.isArray(previous.samples) ? previous.samples : [])
+          .filter(sample => sample.at >= snapshot.capturedAt - windowMs && sample.at < snapshot.capturedAt)
+        const latest = samples.at(-1)
+        if (latest && snapshot.capturedAt - latest.at < sampleMs * 0.8) return { samples }
+        const cpu = snapshot.cpu
+        const total = cpu?.[0] - latest?.cpu?.[0]
+        const idle = cpu?.[1] - latest?.cpu?.[1]
+        const usage = latest && snapshot.capturedAt - latest.at <= 2 * sampleMs && total > 0 && idle >= 0 && idle <= total
+          ? 100 * (1 - idle / total) : null
+        return { samples: [...samples, {
+          at: snapshot.capturedAt, intervalMs: sampleMs, cpu, usage, disk: snapshot.diskUsedPercent,
+          memory: 100 * (1 - snapshot.memoryAvailableKiB / snapshot.memoryTotalKiB),
+          load: snapshot.load[0],
+        }].slice(-(windowMs / (SAMPLE_INTERVALS[0] * 1000) + 1)) }
+      })
+
+      React.useEffect(() => {
+        if (!tracking) return
+        const controller = new AbortController()
+        const poll = async () => {
+          if (requesting.current || sampling.current) return
+          sampling.current = true
+          try {
+            const data = await api('snapshot', { hostId }, AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]))
+            if (!controller.signal.aborted) { addSample(data.snapshot); setTrackingError('') }
+          } catch (error) {
+            if (!controller.signal.aborted) setTrackingError(formatError(error))
+          } finally {
+            sampling.current = false
+          }
+        }
+        void poll()
+        const interval = setInterval(() => void poll(), sampleMs)
+        return () => { controller.abort(); clearInterval(interval) }
+      }, [tracking, hostId, storageKey, sampleMs])
 
       const capture = async () => {
+        if (requesting.current) return
+        const port = httpPort === '' ? undefined : Number(httpPort)
+        if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) {
+          setFeedback(label('invalidPort'))
+          return
+        }
+        requesting.current = true
         setBusy(true)
         setFeedback('')
         try {
           const services = serviceText.split(/[\s,，]+/u).filter(Boolean)
-          const data = await api('snapshot', { hostId, services })
-          const next = { previous: history.latest, latest: data.snapshot, serviceText }
-          setHistory(next)
-          try { localStorage.setItem(storageKey, JSON.stringify(next)) } catch { /* 当前面板仍保留快照。 */ }
+          const timers = timerText.split(/[\s,，]+/u).filter(Boolean)
+          const data = await api('snapshot', { hostId, services, timers, httpPort: port,
+            httpPath: httpPort ? httpPath.trim() || '/' : undefined, reportPath: reportPath.trim() || undefined }, AbortSignal.timeout(35_000))
+          setDiagnostics(data.diagnostics ?? null)
+          save(previous => ({ previous: previous.latest, latest: data.snapshot, serviceText, timerText, httpPort, httpPath, reportPath }))
         } catch (error) { setFeedback(formatError(error)) }
-        finally { setBusy(false) }
+        finally { requesting.current = false; setBusy(false) }
       }
 
       const linesFor = (snapshot) => {
@@ -1752,27 +2127,185 @@ For destructive operations (deleting files, changing system config, reboot/shutd
         const old = before.get(label)
         return `${label}  ${old !== undefined && old !== value ? `${old} → ` : ''}${value}`
       }).join('\n')
+      const unknown = label('diagnosticUnknown')
+      const unitRows = (unit, fields) => fields.map(([key, property]) => [label(key), unit.properties[property] || unknown])
+      const cards = [
+        ...(diagnostics?.services ?? []).map(unit => ({
+          unit, rows: [
+            ...unitRows(unit, [['diagnosticState', 'ActiveState'], ['diagnosticSubState', 'SubState'], ['diagnosticPid', 'MainPID'],
+              ['diagnosticRestarts', 'NRestarts'], ['diagnosticResult', 'Result']]),
+            [label('diagnosticPorts'), unit.ports.join(', ') || unknown],
+          ],
+        })),
+        ...(diagnostics?.timers ?? []).map(unit => ({
+          unit, rows: [
+            ...unitRows(unit, [['diagnosticState', 'ActiveState'], ['diagnosticLast', 'LastTriggerUSec']]),
+            [label('diagnosticNext'), unit.properties.NextScheduled || unit.properties.NextElapseUSecRealtime || unknown],
+            ...unitRows(unit, [['diagnosticJob', 'Unit'], ['diagnosticResult', 'Result'], ['diagnosticExit', 'ExecMainStatus']]),
+          ],
+        })),
+      ]
+      const logsFor = unit => [
+        [label('diagnosticLogs'), unit.logs],
+        [label('diagnosticJobLogs'), unit.jobLogs],
+      ].filter(([, lines]) => lines.length)
+      const edition = diagnostics?.report
+      const extraRows = [
+        ...(diagnostics?.http ? [[`HTTP 127.0.0.1:${diagnostics.http.port}${diagnostics.http.path}`, diagnostics.http.status ?? unknown]] : []),
+        ...(edition ? [[label('diagnosticReport'), edition.state === 'valid'
+          ? `${edition.date} · GitHub ${edition.github} · AI ${edition.ai}`
+          : label(`diagnosticReport_${edition.state.replace('-', '_')}`)]] : []),
+      ]
+      const samples = tracking && active && activeSection === 'resourceTab' && Array.isArray(history.samples) ? history.samples
+        .filter(sample => sample.at >= Date.now() - windowMs)
+        : []
+      const copyReport = async () => {
+        const body = [
+          label('snapshotTitle'), new Date(history.latest.capturedAt).toLocaleString(), report,
+          ...extraRows.map(([name, value]) => `${name}  ${value}`),
+          ...cards.flatMap(({ unit, rows }) => [
+            unit.name, ...rows.map(([name, value]) => `${name}  ${value}`),
+            ...logsFor(unit).flatMap(([heading, lines]) => [heading, ...lines]),
+          ]),
+        ].join('\n')
+        setFeedback(await copyToClipboard(body) ? label('snapshotCopied') : label('snapshotCopyFailed'))
+      }
 
-      return h('details', { className: 'dsh-ssh-field' },
-        h('summary', { className: 'dsh-ssh-note', style: { cursor: 'pointer' } }, text(tt, 'snapshotTitle', '巡检快照')),
+      const settings = h('div', { className: 'dsh-ssh-field' },
+        h('div', { className: 'dsh-ssh-tools dsh-ssh-config' },
         h('label', { className: 'dsh-ssh-note' }, text(tt, 'snapshotServices', '服务名（选填，空格或逗号分隔）'),
           h('input', { type: 'text', value: serviceText, placeholder: 'nginx.service ssh.service', maxLength: 800,
             onChange: event => setServiceText(event.target.value), disabled: busy }),
         ),
-        h('div', { className: 'dsh-ssh-actions' },
-          h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: busy, onClick: () => void capture() },
-            busy ? text(tt, 'snapshotCapturing', '采集中…') : text(tt, 'snapshotCapture', '采集快照')),
-          report !== '' ? h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost', onClick: async () => {
-            const copied = await copyToClipboard(`${text(tt, 'snapshotTitle', '巡检快照')}\n${report}`)
-            setFeedback(copied ? text(tt, 'snapshotCopied', '已复制快照。') : text(tt, 'snapshotCopyFailed', '复制失败，请检查剪贴板权限。'))
-          } }, text(tt, 'snapshotCopy', '复制快照')) : null,
+        h('label', { className: 'dsh-ssh-note' }, label('diagnosticTimers'),
+          h('input', { className: 'dsh-ssh-muted-placeholder', value: timerText, placeholder: 'example.timer', maxLength: 800, disabled: busy,
+            onChange: event => setTimerText(event.target.value) })),
+        h('label', { className: 'dsh-ssh-note' }, label('diagnosticHttp'),
+          h('input', { className: 'dsh-ssh-muted-placeholder', type: 'number', min: 1, max: 65535, value: httpPort, placeholder: '114514', disabled: busy,
+            onChange: event => setHttpPort(event.target.value) })),
+        httpPort ? h('label', { className: 'dsh-ssh-note' }, label('diagnosticHttpPath'),
+          h('input', { value: httpPath, placeholder: '/healthz', maxLength: 256, disabled: busy,
+            onChange: event => setHttpPath(event.target.value) })) : null,
+        h('label', { className: 'dsh-ssh-note' }, label('diagnosticReportPath'),
+          h('input', { className: 'dsh-ssh-muted-placeholder', value: reportPath, placeholder: '/path/to/report.json', maxLength: 4096, disabled: busy,
+            onChange: event => setReportPath(event.target.value) })),
         ),
-        report !== '' ? h('div', null,
+      )
+
+      return h('div', { className: 'dsh-ssh-card-content', hidden: !active },
+        h('div', { className: 'dsh-ssh-snapshot-body' },
+        h('div', { className: 'dsh-ssh-actions' },
+          h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-primary', disabled: busy, onClick: () => void capture() },
+            busy ? text(tt, 'snapshotCapturing', '采集中…') : text(tt, 'snapshotCapture', '采集快照')),
+          report !== '' ? h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost',
+            onClick: () => void copyReport(),
+          }, label('diagnosticCopy')) : null,
+        ),
+        feedback !== '' ? h('div', { className: 'dsh-ssh-note', role: 'status' }, feedback) : null,
+        report !== '' ? h(React.Fragment, null,
           h('div', { className: 'dsh-ssh-note' }, [history.previous?.capturedAt, history.latest?.capturedAt]
             .filter(Number.isFinite).map(time => new Date(time).toLocaleString()).join(' → ')),
-          h('pre', { className: 'dsh-ssh-note', style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, report),
+          h('dl', { className: 'dsh-ssh-metrics' },
+            ...[...now].slice(0, 3).map(([name, value]) => h('div', { key: name, className: 'dsh-ssh-metric' },
+              h('dt', { className: 'dsh-ssh-note' }, name),
+              h('dd', null, before.has(name) && before.get(name) !== value ? `${before.get(name)} → ${value}` : value),
+            )),
+          ),
         ) : null,
-        feedback !== '' ? h('div', { className: 'dsh-ssh-note', role: 'status' }, feedback) : null,
+        h('div', { className: 'dsh-ssh-card-tools dsh-ssh-section' },
+          ...(extraRows.length || cards.length ? ['resourceTab', 'snapshotSettings', 'snapshotDetails'] : ['resourceTab', 'snapshotSettings'])
+            .map(key => h('button', {
+              key, type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost',
+              'aria-expanded': activeSection === key,
+              onClick: () => setActiveSection(current => current === key ? null : key),
+            }, label(key))),
+        ),
+        activeSection === 'snapshotDetails' && (extraRows.length || cards.length) ?
+        h('div', { className: 'dsh-ssh-diagnostic-list' },
+        ...extraRows.map(([name, value]) => h('p', { key: name, className: 'dsh-ssh-note' }, `${name} · ${value}`)),
+        ...cards.map(({ unit, rows }) => h('details', { key: unit.name, className: 'dsh-ssh-note' },
+          h('summary', null, `${unit.name} · ${unit.properties.ActiveState || unknown}`),
+          ...rows.map(([name, value]) => h('div', { key: name }, `${name} · ${value}`)),
+          ...logsFor(unit).map(([heading, lines]) => h('details', { key: heading },
+            h('summary', null, heading),
+            h('pre', { className: 'dsh-fs-preview-body' }, lines.join('\n')),
+          )),
+        )),
+        ) : null,
+        activeSection === 'resourceTab' ? h('div', { className: 'dsh-ssh-field' },
+          h('label', { className: 'dsh-ssh-note dsh-ssh-tracking' }, h('input', { type: 'checkbox', checked: tracking,
+            onChange: event => {
+              const next = event.target.checked
+              setTracking(next)
+              setTrackingError('')
+            },
+          }), ' ', label('resourcePoll')),
+          tracking ? h(React.Fragment, null,
+            h('div', { className: 'dsh-ssh-card-tools', role: 'group', 'aria-label': label('resourceInterval') },
+              ...SAMPLE_INTERVALS.map(seconds => h('button', {
+                key: seconds, type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost',
+                'aria-pressed': sampleSeconds === seconds,
+                onClick: () => {
+                  setTrackingError('')
+                  save(() => ({ sampleSeconds: seconds }))
+                },
+              }, label(seconds < 60 ? 'resourceSeconds' : 'resourceMinutes').replace('{value}', seconds < 60 ? seconds : seconds / 60))),
+            ),
+            trackingError ? h('p', { className: 'dsh-ssh-note', role: 'status' }, trackingError) : null,
+            samples.length < 2 ? h('p', { className: 'dsh-ssh-note' }, label('resourcePending'))
+              : h(ResourceTrend, { samples, label }),
+          ) : null,
+        ) : null,
+        activeSection === 'snapshotSettings' ? settings : null,
+        ),
+      )
+    }
+
+    function ResourceTrend({ samples, label }) {
+      const start = samples[0].at
+      const end = samples.at(-1).at
+      const duration = Math.max(1, end - start)
+      const formatTick = new Intl.DateTimeFormat(undefined, {
+        hour: '2-digit', minute: '2-digit', second: duration < 120_000 ? '2-digit' : undefined,
+        ...(new Date(start).toDateString() === new Date(end).toDateString() ? {} : { month: 'numeric', day: 'numeric' }),
+      })
+      const formatLabel = (value, units) => Number.isFinite(value) ? `${value.toFixed(units ? 0 : 2)}${units}` : '—'
+      const series = [
+        ['usage', 'resourceCpu', '#22b8cf', '%', 100],
+        ['memory', 'resourceMemory', '#a88af5', '%', 100],
+        ['disk', 'resourceDisk', '#ec9b47', '%', 100],
+        ['load', 'resourceLoad', '#4eb788', '', Math.max(1, ...samples.map(sample => sample.load || 0))],
+      ]
+      const charts = series.map(([key, title, color, units, max]) => {
+        let last = -Infinity
+        const coordinates = samples.flatMap(sample => {
+          const value = sample[key]
+          if (!Number.isFinite(value)) { last = -Infinity; return [] }
+          const move = sample.at - last > 2 * (sample.intervalMs ?? 300_000)
+          last = sample.at
+          const x = 3 + (sample.at - start) / duration * 294
+          const y = 35 - Math.min(1, Math.max(0, value / max)) * 32
+          return [{ x, y, move }]
+        })
+        const line = coordinates.map(({ x, y, move }) => `${move ? 'M' : 'L'}${x.toFixed(2)},${y.toFixed(2)}`).join(' ')
+        return h('div', { key },
+          h('div', { className: 'dsh-ssh-note' }, `${label(title)} · ${formatLabel(samples.at(-1)[key], units)}`),
+          h('svg', { viewBox: '0 0 300 38', preserveAspectRatio: 'none', role: 'img', 'aria-label': label(title),
+            style: { display: 'block', width: '100%', height: '38px' } },
+            h('path', { d: 'M3 3H297 M3 19H297 M3 35H297', stroke: 'currentColor', opacity: .14 }),
+            h('path', { d: line, fill: 'none', stroke: color, strokeWidth: 1.5 }),
+            ...coordinates.filter((point, index) => point.move || index === coordinates.length - 1).map(({ x, y }, index) =>
+              h('circle', { key: index, cx: x, cy: y, r: 1.4, fill: color })),
+          ),
+        )
+      })
+      return h('div', { role: 'group', 'aria-label': label('resourceTrend') },
+        ...charts,
+        h('div', { className: 'dsh-ssh-note dsh-ssh-actions' },
+          h('time', { dateTime: new Date(start).toISOString() }, formatTick.format(start)),
+          h('span', { className: 'dsh-ssh-spacer' }),
+          h('time', { dateTime: new Date(end).toISOString() }, formatTick.format(end)),
+        ),
       )
     }
 
@@ -1791,10 +2324,15 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           })
           const [profiles, setProfiles] = useState(() => loadProfiles())
           const [selectedHosts, setSelectedHosts] = useState([])
+          const [hostSets, setHostSets] = useState(loadHostSets)
+          const [setName, setSetName] = useState('')
+          const [comparison, setComparison] = useState(null)
+          const [serverVersion, setServerVersion] = useState(undefined)
+          const comparisonRequest = useRef(null)
           const [sharedChatLink, setSharedChatLink] = useState(undefined)
           const batchRunning = useRef(false)
           const [diagnosis, setDiagnosis] = useState(null)
-          const [openActivity, setOpenActivity] = useState({})
+          const [activeCardTools, setActiveCardTools] = useState({})
           const [, refreshActivity] = useState(0)
           const [importPreview, setImportPreview] = useState(null)
           const backupInput = useRef(null)
@@ -1896,7 +2434,10 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           // 连接按钮会永远卡在「正在连接…」。
           useEffect(() => {
             mounted.current = true
-            return () => { mounted.current = false }
+            return () => {
+              mounted.current = false
+              comparisonRequest.current?.abort()
+            }
           }, [])
           const [refreshReady, setRefreshReady] = useState(() => typeof window.requestIdleCallback !== 'function')
           useEffect(() => {
@@ -1905,6 +2446,19 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             return () => window.cancelIdleCallback(id)
           }, [])
           const keys = useMemo(() => profileKey(profiles), [profiles])
+
+          useEffect(() => {
+            if (!refreshReady) return
+            const controller = new AbortController()
+            api('version', {}, AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]))
+              .then(data => {
+                if (!controller.signal.aborted) setServerVersion(typeof data.version === 'string' ? data.version : null)
+              })
+              .catch(() => {
+                if (!controller.signal.aborted) setServerVersion(null)
+              })
+            return () => controller.abort()
+          }, [refreshReady])
 
           useEffect(() => {
             if (!refreshReady) return
@@ -2228,7 +2782,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             }
           }
 
-          const connect = async (profile, reconnectSession, shared = false) => {
+          const connect = async (profile, reconnectSession, shared = false, offlineOnly = false) => {
             if (connectionAttempt.current !== null) return
             const startedAt = Date.now()
             setDiagnosis(null)
@@ -2261,6 +2815,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                   ...bindingOfProfile(profile),
                   sessionId: createdSession,
                   shared: shared || isSharedSession(createdSession),
+                  ...(offlineOnly ? { offlineOnly: true } : {}),
                 })
               } catch (failure) {
                 const apiFailure = failure instanceof ApiError ? failure : undefined
@@ -2380,15 +2935,78 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           }
 
           const sessionProfiles = typeof sessionId === 'string'
-            ? profiles.filter(profile => readRememberedSession(profile.id) === sessionId || chatReady[profile.id]?.sessionId === sessionId)
+            ? profiles.filter(({ id }) => readRememberedSession(id) === sessionId
+              || chatReady[id]?.sessionId === sessionId || liveConn[id]?.sessionId === sessionId)
             : []
           const selectedProfiles = profiles.filter(profile => selectedHosts.includes(profile.id))
+          const isOnline = profile => liveConn[profile.id]?.state === 'alive'
+            && liveConn[profile.id]?.sessionId === sessionId
+          const onlineCount = sessionProfiles.filter(isOnline).length
+          const offlineProfiles = sessionProfiles.filter(({ id }) => ['idle', 'unresponsive'].includes(liveConn[id]?.state)
+            && chatReady[id]?.pending !== true)
+          const comparableHosts = sessionProfiles.filter(profile => isOnline(profile) && profile.authMode === 'key')
+          const label = key => text(tt, key, zh[key])
+          const sessionStatus = profile => {
+            const state = liveConn[profile.id]?.state
+            if (isOnline(profile)) return label('connected')
+            if (state === 'alive') return label('hostElsewhere')
+            if (chatReady[profile.id]?.pending) return label('sessionPending')
+            return label(state === undefined ? 'sessionChecking' : 'sessionOffline')
+          }
+
+          const updateHostSets = next => {
+            setHostSets(next)
+            try { localStorage.setItem(SETS_KEY, JSON.stringify(next)) } catch { /* 保留当前面板中的组合。 */ }
+          }
+
+          const saveSelectedSet = event => {
+            event.preventDefault()
+            const name = setName.trim()
+            if (name === '' || selectedProfiles.length < 2) return
+            const existing = hostSets.find(set => set.name === name)
+            if (!existing && hostSets.length >= MAX_PROFILES) return
+            const set = { id: existing?.id ?? newId(), name, hostIds: selectedProfiles.map(profile => profile.id) }
+            updateHostSets(existing ? hostSets.map(item => item === existing ? set : item) : [...hostSets, set])
+            setSetName('')
+          }
+
+          const compareSessionHosts = async () => {
+            if (comparisonRequest.current || busy !== null || !comparableHosts.length) return
+            const controller = new AbortController()
+            const target = sessionId
+            comparisonRequest.current = controller
+            setComparison({ sessionId: target, rows: [] })
+            setBusy('comparison')
+            try {
+              for (const profile of sessionProfiles) {
+                if (controller.signal.aborted) break
+                const row = { id: profile.id, name: profile.name }
+                if (!comparableHosts.includes(profile)) {
+                  row.error = label('snapshotUnavailable')
+                } else {
+                  try {
+                    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)])
+                    const data = await api('snapshot', { hostId: profile.id, sessionId: target, services: snapshotServices(profile) }, signal)
+                    row.snapshot = data.snapshot
+                  } catch (failure) {
+                    row.error = formatError(failure)
+                  }
+                }
+                if (!controller.signal.aborted) {
+                  setComparison(previous => ({ sessionId: target, rows: [...previous.rows, row] }))
+                }
+              }
+            } finally {
+              comparisonRequest.current = null
+              if (!controller.signal.aborted) setBusy(null)
+            }
+          }
           const isSharedSession = target => {
             try { return localStorage.getItem(SHARED_SESSION_PREFIX + target) === '1' } catch { return false }
           }
 
-          const connectSelection = async (joinCurrent) => {
-            if (batchRunning.current || connectionAttempt.current !== null || busy !== null) return
+          const connectSelection = async (joinCurrent, targets = selectedProfiles, { savedSet, offlineOnly = false } = {}) => {
+            if (!targets.length || batchRunning.current || connectionAttempt.current !== null || busy !== null) return
             batchRunning.current = true
             setBusy('batch')
             setError('')
@@ -2403,28 +3021,29 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 target = typeof created === 'string' ? created : created?.sessionId
               }
               if (typeof target !== 'string') throw new Error(text(tt, 'noSessionId', zh.noSessionId))
-              for (const profile of selectedProfiles) {
+              for (const profile of targets) {
                 if (!mounted.current) break
                 if (liveConn[profile.id]?.sessionId === target && liveConn[profile.id]?.userControl !== true) continue
-                const outcome = await connect(profile, target, true)
+                const outcome = await connect(profile, target, true, offlineOnly)
                 retained ||= outcome?.retained === true
                 if (outcome?.retained) {
                   try { localStorage.setItem(SHARED_SESSION_PREFIX + target, '1') } catch { /* 当前连接仍要求明确主机。 */ }
                 }
-                if (outcome?.cancelled) break
                 if (outcome?.message) issues.push(`${profile.name} · ${outcome.message}`)
                 else if (outcome?.retained) completed.add(profile.id)
+                if (outcome?.cancelled) break
               }
               if (mounted.current) {
                 setSelectedHosts(previous => previous.filter(id => !completed.has(id)))
                 if (retained) {
+                  if (savedSet) updateHostSets(hostSets.map(set => set.id === savedSet.id ? { ...set, lastSession: target } : set))
                   if (!joinCurrent) setSharedChatLink(target)
                   if (!joinCurrent && !issues.length) {
                     await openChat(target, false)
                   } else {
                     revealPanel()
                   }
-                  if (!issues.length) setNotice(text(tt, 'sharedReady', zh.sharedReady))
+                  if (!issues.length) setNotice(label('sharedReady'))
                 }
                 if (issues.length) setError(issues.join('\n'))
               }
@@ -2676,7 +3295,8 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           }
 
           const renderCard = (profile) => {
-            const activityRows = openActivity[profile.id] ? readActivity(profile.id) : []
+            const activeTool = activeCardTools[profile.id]
+            const activityRows = activeTool === 'activity' ? readActivity(profile.id) : []
             const isBusy = busy === profile.id
             const currentStatus = status[profile.id]
             const ready = currentStatus !== undefined
@@ -2700,7 +3320,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             const expanded = isAlive && fsOpen.has(profile.id)
             // 已连接时渲染文件浏览区块；未连接不渲染任何占位
             const fileBlock = isAlive
-              ? h('div', { className: 'dsh-ssh-fs-wrap' },
+              ? h('div', { className: 'dsh-ssh-section' },
                 h('button', {
                   type: 'button',
                   className: 'dsh-ssh-fs-toggle',
@@ -2709,11 +3329,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                     ? text(tt, 'fsCollapse', '收起文件浏览')
                     : text(tt, 'fsExpand', '展开文件浏览'),
                   onClick: () => setFilesExpanded(profile.id, !expanded),
-                },
-                  h('span', { className: 'dsh-ssh-fs-caret' }, expanded ? '▾' : '▸'),
-                  text(tt, 'fsTitle', '远程文件'),
-                  h('span', { className: 'dsh-ssh-fs-badge' }, text(tt, 'fsConnectedBadge', '已连接')),
-                ),
+                }, text(tt, 'fsTitle', '远程文件')),
                 expanded
                   ? h(FileBrowserSection, {
                     key: profileKey([profile]),
@@ -2790,20 +3406,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 ),
               ),
               h('div', { className: 'dsh-ssh-note' }, statusLine(profile)),
-              isAlive && profile.authMode === 'key' ? h(SnapshotPanel, {
-                key: profileKey([profile]), hostId: profile.id, tt,
-                storageKey: `dsh.ssh-servers.snapshots.v1:${profileKey([profile])}`,
-              }) : null,
               h('div', { className: 'dsh-ssh-actions' },
-                h('button', {
-                  type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null,
-                  'aria-pressed': profile.pinned === true,
-                  onClick: () => {
-                    const next = profiles.map(item => item.id === profile.id ? { ...item, pinned: item.pinned !== true } : item)
-                    setProfiles(next)
-                    saveProfiles(next)
-                  },
-                }, profile.pinned === true ? text(tt, 'unpinHost', '取消置顶') : text(tt, 'pinHost', '置顶')),
                 // 「打开新聊天」只对仍然有效的连接（或认证未完成、终端保留待手动处理的聊天）显示；
                 // 未连接、已断开或终端已被手动接管时显示「连接」，保证总有重新连接的入口。
                 showConnect
@@ -2861,7 +3464,38 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                      onClick: () => void disconnect(profile, connectedSession),
                   }, busy === profile.id ? text(tt, 'disconnecting', '正在断开…') : text(tt, 'disconnect', '断开连接'))
                   : null,
-                h('span', { className: 'dsh-ssh-spacer' }),
+              ),
+              fileBlock,
+              h('div', { className: 'dsh-ssh-section' },
+                h('div', { className: 'dsh-ssh-card-tools' },
+                  ...(isAlive && profile.authMode === 'key'
+                    ? ['snapshotTitle', 'hostSettings', 'activity']
+                    : ['hostSettings', 'activity']
+                  ).map(tool => h('button', {
+                    key: tool,
+                    type: 'button',
+                    className: 'dsh-ssh-btn dsh-ssh-btn-ghost',
+                    'aria-expanded': activeTool === tool,
+                    onClick: () => setActiveCardTools(previous => ({
+                      ...previous,
+                      [profile.id]: previous[profile.id] === tool ? undefined : tool,
+                    })),
+                  }, label(tool))),
+                ),
+                isAlive && profile.authMode === 'key' ? h(SnapshotPanel, {
+                  key: profileKey([profile]), hostId: profile.id, active: activeTool === 'snapshotTitle', tt,
+                  storageKey: snapshotStorageKey(profile),
+                }) : null,
+                activeTool === 'hostSettings' ? h('div', { className: 'dsh-ssh-card-content dsh-ssh-actions' },
+                h('button', {
+                  type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null,
+                  'aria-pressed': profile.pinned === true,
+                  onClick: () => {
+                    const next = profiles.map(item => item.id === profile.id ? { ...item, pinned: item.pinned !== true } : item)
+                    setProfiles(next)
+                    saveProfiles(next)
+                  },
+                }, profile.pinned === true ? text(tt, 'unpinHost', '取消置顶') : text(tt, 'pinHost', '置顶')),
                 h('button', {
                   type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost', disabled: busy !== null,
                   onClick: () => beginEdit(profile),
@@ -2871,15 +3505,8 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                   disabled: busy !== null,
                   onClick: () => void removeProfile(profile),
                 }, pendingDelete === profile.id ? text(tt, 'confirmDelete', '确认删除') : text(tt, 'delete', '删除')),
-              ),
-              h('details', {
-                onToggle: event => {
-                  const open = event.currentTarget.open
-                  setOpenActivity(previous => ({ ...previous, [profile.id]: open }))
-                },
-              },
-                h('summary', null, text(tt, 'activity', '操作记录')),
-                activityRows.length
+                ) : null,
+                activeTool === 'activity' ? h('div', { className: 'dsh-ssh-card-content' }, activityRows.length
                   ? h(React.Fragment, null,
                     h('button', { type: 'button', className: 'dsh-ssh-btn',
                       onClick: () => {
@@ -2892,10 +3519,92 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                     h('ul', null, activityRows.map((row, i) => h('li', { key: i },
                       `${formatTime(row.time)} · ${text(tt, 'activity' + row.action, zh['activity' + row.action])} · ${text(tt, 'activity' + row.result, zh['activity' + row.result])}`))),
                   ) : h('p', { className: 'dsh-ssh-note' }, text(tt, 'emptyActivity', '还没有操作记录')),
+                ) : null,
               ),
-              fileBlock,
             )
           }
+
+          const renderSessionOverview = () => sessionProfiles.length ? h('section', { className: 'dsh-ssh-card dsh-ssh-overview' },
+            h('div', { className: 'dsh-ssh-actions' },
+              h('strong', null, label('sessionHosts')),
+              h('span', { className: 'dsh-ssh-note' },
+                label('sessionCount').replace('{online}', onlineCount).replace('{total}', sessionProfiles.length)),
+            ),
+            ...sessionProfiles.map(profile => h('div', { key: profile.id, className: 'dsh-ssh-actions' },
+              h('span', { className: 'dsh-ssh-overview-name' }, profile.name),
+              h('span', { className: 'dsh-ssh-note' }, sessionStatus(profile)),
+              h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost', disabled: busy !== null,
+                onClick: () => void removeFromSession(profile),
+              }, label('removeFromChat')),
+            )),
+            h('div', { className: 'dsh-ssh-actions' },
+              h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null || !offlineProfiles.length,
+                onClick: () => void connectSelection(true, offlineProfiles, { offlineOnly: true }),
+              }, label('retryOffline')),
+              h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null || !comparableHosts.length,
+                title: comparableHosts.length ? undefined : label('noComparableHosts'),
+                onClick: () => void compareSessionHosts(),
+              }, label('compareHosts')),
+            ),
+            busy === 'comparison' ? h('p', { className: 'dsh-ssh-note', role: 'status' }, label('compareWorking')) : null,
+            comparison?.sessionId === sessionId && comparison.rows.length ? h('div', { className: 'dsh-ssh-compare' },
+              h('table', null,
+                h('caption', null, label('compareTitle')),
+                h('thead', null, h('tr', null,
+                  ...['compareHost', 'snapshotDisk', 'snapshotMemory', 'snapshotServicesShort', 'compareTime'].map(key =>
+                    h('th', { key, scope: 'col' }, label(key))),
+                )),
+                h('tbody', null, ...comparison.rows.filter(row => sessionProfiles.some(profile => profile.id === row.id))
+                  .map(({ id, name, snapshot, error }) => h('tr', { key: id },
+                    h('th', { scope: 'row' }, name),
+                    ...(snapshot ? [
+                      h('td', { key: 'disk' }, `${snapshot.diskUsedPercent}%`),
+                      h('td', { key: 'memory' }, formatBytes((snapshot.memoryTotalKiB - snapshot.memoryAvailableKiB) * 1024),
+                        ' / ', formatBytes(snapshot.memoryTotalKiB * 1024)),
+                      h('td', { key: 'services' }, snapshot.services.map(service => `${service.name} · ${service.state}`).join(', ') || '—'),
+                      h('td', { key: 'time' }, formatTime(snapshot.capturedAt)),
+                    ] : [h('td', { key: 'error', colSpan: 4 }, error ?? label('snapshotUnavailable'))]),
+                  ))),
+              ),
+            ) : null,
+          ) : null
+
+          const renderSavedSets = () => form === null && (hostSets.length || selectedProfiles.length > 1)
+            ? h('section', { className: 'dsh-ssh-card dsh-ssh-overview' },
+              h('strong', null, label('savedSets')),
+              ...hostSets.map(set => {
+                const hosts = profiles.filter(profile => set.hostIds.includes(profile.id))
+                const lastSession = typeof set.lastSession === 'string'
+                  && hosts.some(profile => readRememberedSession(profile.id) === set.lastSession)
+                  ? set.lastSession : undefined
+                return h('div', { key: set.id, className: 'dsh-ssh-field' },
+                  h('strong', null, set.name),
+                  h('span', { className: 'dsh-ssh-note' }, hosts.map(profile => profile.name).join(' · ') || '—'),
+                  h('div', { className: 'dsh-ssh-actions' },
+                    lastSession && lastSession !== sessionId ? h('button', {
+                      type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null,
+                      onClick: () => void openChat(lastSession, false),
+                    }, label('resumeSet')) : null,
+                    h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null || hosts.length < 2,
+                      onClick: () => void connectSelection(false, hosts, { savedSet: set }),
+                    }, label('newSetChat')),
+                    h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost', disabled: busy !== null,
+                      onClick: () => updateHostSets(hostSets.filter(item => item.id !== set.id)),
+                    }, label('deleteSet')),
+                  ),
+                )
+              }),
+              selectedProfiles.length > 1 ? h('form', { className: 'dsh-ssh-field', onSubmit: saveSelectedSet },
+                h('label', null, label('setName'), h('input', { value: setName, maxLength: 40, disabled: busy !== null,
+                  onChange: event => setSetName(event.target.value),
+                })),
+                h('div', { className: 'dsh-ssh-actions' },
+                  h('button', { type: 'submit', className: 'dsh-ssh-btn', disabled: busy !== null || setName.trim() === ''
+                    || (hostSets.length >= MAX_PROFILES && !hostSets.some(set => set.name === setName.trim())),
+                  }, label('saveSet')),
+                ),
+              ) : null,
+            ) : null
 
           return h('div', { className: 'dsh-ssh-root', ref: panelRoot },
             h('div', { className: 'dsh-ssh-head' },
@@ -2908,18 +3617,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 onClick: beginAdd,
               }, `+ ${text(tt, 'add', '添加主机')}`),
             ),
-            sessionProfiles.length > 0 ? h('div', { className: 'dsh-ssh-field' },
-              h('strong', null, text(tt, 'sessionHosts', zh.sessionHosts)),
-              ...sessionProfiles.map(profile => h('div', { key: profile.id, className: 'dsh-ssh-actions' },
-                profile.name, ' · ',
-                liveConn[profile.id]?.sessionId === sessionId
-                  ? text(tt, 'connected', zh.connected)
-                  : text(tt, 'sessionOffline', zh.sessionOffline),
-                h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost', disabled: busy !== null,
-                  onClick: () => void removeFromSession(profile),
-                }, text(tt, 'removeFromChat', zh.removeFromChat)),
-              )),
-            ) : null,
+            renderSessionOverview(),
             selectedProfiles.length > 0 && form === null ? h('div', { className: 'dsh-ssh-actions' },
               h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-primary',
                 disabled: busy !== null || selectedProfiles.length < 2,
@@ -2930,13 +3628,14 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 onClick: () => void connectSelection(true),
               }, text(tt, 'addToChat', zh.addToChat)) : null,
             ) : null,
+            renderSavedSets(),
             sharedChatLink !== undefined && sharedChatLink !== sessionId ? h('button', {
               type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null,
               onClick: () => void openChat(sharedChatLink, false),
             }, text(tt, 'openChat', zh.openChat)) : null,
             error !== '' ? h('div', { className: 'dsh-ssh-banner', role: 'alert' },
               h('span', null, error),
-              h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost', 'aria-label': '关闭错误提示', onClick: () => setError('') }, '×'),
+              h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost', 'aria-label': label('closeNotice'), onClick: () => setError('') }, '×'),
             ) : null,
             notice !== '' ? h('div', { className: 'dsh-ssh-ok', role: 'status', 'aria-live': 'polite' }, notice) : null,
             diagnosis && error && (!diagnosis.message || error.includes(diagnosis.message)) ? h('div', { className: 'dsh-ssh-field' },
@@ -3002,6 +3701,12 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 : visibleProfiles.length === 0
                   ? h('div', { className: 'dsh-ssh-empty', role: 'status' }, text(tt, 'noMatchingHosts', '没有匹配的主机'))
                   : visibleProfiles.map(renderCard)),
+            h('footer', { className: 'dsh-ssh-version dsh-ssh-note' },
+              label('versionInfo').replace('{client}', CLIENT_VERSION).replace('{server}', serverVersion ?? (serverVersion === null ? label('versionUnknown') : '…')),
+              serverVersion && serverVersion !== CLIENT_VERSION
+                ? h('div', { role: 'status' }, label('versionMismatch'))
+                : null,
+            ),
           )
         }
 

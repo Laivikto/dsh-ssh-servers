@@ -207,6 +207,25 @@ test('解析上传预检的当前文件大小以及目标不可用状态', () =>
   assert.deepEqual(T.parseUploadCheck('__DSH_UPLOAD_FILE__ 321\n__DSH_UPLOAD_SHA256__ ' + digest), { exists: true, size: 321, digest })
 })
 
+test('诊断将监听端口、定时器日志和日报结果分别归属', () => {
+  const edition = Buffer.from(JSON.stringify([{ date: '2026-12-08', github: [{}], ai: [{}, {}] }])).toString('base64')
+  const output = [
+    'diag unit app.service', 'property MainPID=12', 'log active',
+    'diag timer report.timer', 'property NextScheduled=Tue 2026-12-08 13:00:00 CST', 'joblog published',
+    'diag sockets', 'socket tcp LISTEN 0 128 127.0.0.1:5678 0.0.0.0:* users:(("node",pid=12,fd=1))',
+    'socket tcp LISTEN 0 128 127.0.0.1:1234 0.0.0.0:* users:(("node",pid=123,fd=1))',
+    'diag http', 'status 5678 200', 'diag report', `report ${edition}`,
+  ].join('\n')
+  const result = T.parseDiagnostics(output, ['app.service'], ['report.timer'], 5678, '/editions.json', '/healthz')
+  assert.deepEqual(result.services[0].ports, ['tcp 127.0.0.1:5678'])
+  assert.deepEqual(result.services[0].logs, ['active'])
+  assert.deepEqual(result.timers[0].jobLogs, ['published'])
+  assert.equal(result.timers[0].properties.NextScheduled, 'Tue 2026-12-08 13:00:00 CST')
+  assert.deepEqual(result.http, { port: 5678, path: '/healthz', status: 200 })
+  assert.deepEqual(result.report, { state: 'valid', date: '2026-12-08', github: 1, ai: 2 })
+  assert.deepEqual(T.parseDiagnostics('diag report\nreport e30=', [], [], undefined, '/editions.json').report, { state: 'invalid' })
+})
+
 // ---------------- #1 ----------------
 
 describe('#1 修改/删除主机后旧连接失效', () => {

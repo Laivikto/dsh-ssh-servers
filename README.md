@@ -20,7 +20,9 @@ English | [简体中文](./README.zh.md)
 - **Remote file browser (now inside the host card)** — no second tab to switch to. Open the file browser inside a connected host card. It remembers the last directory for each host and collapses when the connection drops. It uses a separate `ssh` exec channel, so browsing never types into your terminal.
 - **One 30-second heartbeat** — host health and the file browser share a single probe; it is skipped while the window is in the background and catches up on return.
 - **SFTP upload** — check the destination before sending a file, then upload, rename, or confirm replacement. Files can be up to 32 MB. Check the destination file and compare its size after an interrupted upload.
-- **Health snapshots** — capture root filesystem usage, memory, load, and optional systemd services for a connected Linux host. Compare or copy the last two captures.
+- **Health diagnostics** — inspect Linux resources, systemd services, main-process listeners, recent logs, and scheduled jobs. Optionally probe loopback HTTP and validate a briefing JSON file. Copy the results as a diagnostic summary.
+- **Resource trends** — opt in per host to collect CPU, memory, root filesystem, and load every five minutes while the sidebar and SSH connection are open. View the last 24 hours.
+- **File comparison** — download directly from the preview, or compare UTF-8 text files up to 256 KiB with a local file or another file on the same host.
 - **IPv4 / IPv6 / dual-stack display** — addresses resolved and shown once saved, masked by default behind an eye toggle.
 - **Host-key policies** — trust-on-first-use (TOFU) or strict verification against `known_hosts`.
 - **Bilingual UI and errors** — the panel follows the interface language, and backend error messages (auth failures, unreadable directories, oversized files, …) are returned in the same language.
@@ -71,6 +73,8 @@ Disable or remove the plugin under **Settings → Plugins**.
 3. Choose address display (IPv4 / IPv6 / dual-stack) and host-key policy, then save.
 4. Click **Connect**. The card updates in place to `✓ Connected`, the button becomes **Open new chat**, and the review prompt is **copied to your clipboard**.
 5. Use **Copy prompt** to copy it again at any time; **Open new chat** only opens the session — paste and send when you are ready.
+
+Select at least two hosts to open a shared chat or save them as a named server set. Each set can reopen its last chat or start a new one. In a shared chat, you can see how many hosts are online, reconnect offline hosts, and compare Linux health snapshots from online hosts that use key authentication. The panel footer shows the frontend and backend versions.
 
 ## Panel states
 

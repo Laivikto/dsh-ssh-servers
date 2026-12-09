@@ -154,20 +154,24 @@ const PROFILE = {
  * 加载插件并取出 HostsPanel。
  * routes：接口名 → (body) => 返回值（对象 = 200 成功；{ status, json } = 指定状态码；Promise 可延迟）。
  */
-function loadPanel(routes, { sessionId = 'sess-panel01', lastSession, onUpload, dom, openSession = () => {}, profile = PROFILE } = {}) {
+function loadPanel(routes, { sessionId = 'sess-panel01', lastSession, onUpload, dom, openSession = () => {}, profile = PROFILE, profiles = [profile] } = {}) {
   const runtime = createRuntime()
-  const intervals = []
+  const intervals = new Map()
+  let intervalId = 0
   const calls = []
   let HostsPanel
   let clientTest
-  const storage = new Map([['dsh.ssh-servers.v1', JSON.stringify([profile])]])
-  if (lastSession !== undefined) storage.set('dsh.ssh-servers.session-map.v1', JSON.stringify({ [PROFILE.id]: lastSession }))
+  const storage = new Map([['dsh.ssh-servers.v1', JSON.stringify(profiles)]])
+  if (lastSession !== undefined) {
+    storage.set('dsh.ssh-servers.session-map.v1', JSON.stringify(Object.fromEntries(profiles.map(item => [item.id, lastSession]))))
+  }
   const sandbox = {
     console,
+    AbortController,
     setTimeout: (fn, ms) => setTimeout(fn, Math.min(ms ?? 0, 5)),
     clearTimeout,
-    setInterval: (fn) => { intervals.push(fn); return intervals.length },
-    clearInterval: () => {},
+    setInterval: (fn, delay) => { intervals.set(++intervalId, { fn, delay }); return intervalId },
+    clearInterval: id => intervals.delete(id),
     localStorage: {
       getItem: (k) => (storage.has(k) ? storage.get(k) : null),
       setItem: (k, v) => storage.set(k, v),
@@ -254,10 +258,11 @@ function loadPanel(routes, { sessionId = 'sess-panel01', lastSession, onUpload, 
     calls,
     clientTest,
     storage,
+    intervals,
     /** 手动触发一次 30 秒心跳（先等几毫秒，模拟心跳晚于连接发出）。 */
     async poll() {
       await new Promise((resolve) => setTimeout(resolve, 5))
-      for (const fn of intervals) fn()
+      for (const { fn } of intervals.values()) fn()
       await view.flush()
     },
   }
@@ -286,6 +291,49 @@ async function connectFirst(panel) {
   await panel.view.flush()
 }
 
+test('共享会话保存组合、对比部分失败、只重连离线主机并显示实际版本', async () => {
+  const sessionId = 'sess-panel01'
+  const other = { ...PROFILE, id: 'h-test2', name: '数据库', host: 'db.example.com' }
+  const summary = { capturedAt: Date.now(), diskUsedPercent: 73, memoryTotalKiB: 1024, memoryAvailableKiB: 512, services: [] }
+  const { routes } = baseRoutes({
+    version: () => ({ ok: true, version: '2.1.0' }),
+    'connection-state': () => ({ ok: true, states: {
+      [PROFILE.id]: { ...ALIVE, sessionId },
+      [other.id]: NOT_CONNECTED,
+    } }),
+    snapshot: () => ({ ok: true, snapshot: summary }),
+  })
+  const panel = loadPanel(routes, { profiles: [PROFILE, other], sessionId, lastSession: sessionId })
+  await panel.view.flush()
+  assert.match(textOf(panel.view.tree), /面板 2\.2\.0 · 后端 2\.1\.0/u)
+  assert.match(textOf(panel.view.tree), /请重启 DSH/u)
+  assert.match(textOf(panel.view.tree), /1\/2 台在线/u)
+  for (const checkbox of [...walk(panel.view.tree)].filter(node => node.props['aria-label']?.startsWith('选入共享聊天'))) {
+    checkbox.props.onChange({ target: { checked: true } })
+  }
+  await panel.view.flush()
+  const input = [...walk(panel.view.tree)].find(node => node.type === 'input' && node.props.maxLength === 40)
+  input.props.onChange({ target: { value: '网站运维' } })
+  await panel.view.flush()
+  const form = [...walk(panel.view.tree)].find(node => node.type === 'form')
+  form.props.onSubmit({ preventDefault() {} })
+  await panel.view.flush()
+  const sets = JSON.parse(panel.storage.get('dsh.ssh-servers.host-sets.v1'))
+  assert.equal(sets[0].name, '网站运维')
+  assert.deepEqual(sets[0].hostIds, [PROFILE.id, other.id])
+  buttonByText(panel.view.tree, '对比主机巡检').props.onClick()
+  await panel.view.flush()
+  assert.match(textOf(panel.view.tree), /73%/u)
+  assert.match(textOf(panel.view.tree), /巡检需要在线的密钥认证主机/u)
+  assert.equal(panel.calls.find(call => call.name === 'snapshot').body.sessionId, sessionId)
+  buttonByText(panel.view.tree, '重连离线主机').props.onClick()
+  await panel.view.flush()
+  const attempts = panel.calls.filter(call => call.name === 'connect')
+  assert.deepEqual(attempts.map(call => call.body.hostId), [other.id])
+  assert.equal(attempts[0].body.offlineOnly, true)
+  assert.equal(attempts[0].body.sessionId, sessionId)
+})
+
 // ---------------- 测试 ----------------
 
 describe('HostsPanel 连接状态（真实 client.js）', () => {
@@ -300,7 +348,7 @@ describe('HostsPanel 连接状态（真实 client.js）', () => {
     assert.ok(buttonByText(panel.view.tree, '连接'))
     idle()
     await panel.view.flush()
-    assert.deepEqual(panel.calls.map(call => call.name).sort(), ['connection-state', 'credentials/status'])
+    assert.deepEqual(panel.calls.map(call => call.name).sort(), ['connection-state', 'credentials/status', 'version'])
     assert.match(textOf(panel.view.tree), /IPv4/u)
   })
 
@@ -417,6 +465,8 @@ describe('HostsPanel 连接状态（真实 client.js）', () => {
     await connectFirst(panel)
     assert.equal(chipText(panel.view.tree), '已连接')
 
+    buttonByText(panel.view.tree, '主机管理').props.onClick()
+    await panel.view.flush()
     buttonByText(panel.view.tree, '编辑').props.onClick()
     await panel.view.flush()
     const hostInput = [...walk(panel.view.tree)].find((n) => n.type === 'input' && n.props.id === 'dsh-ssh-host')
@@ -437,6 +487,8 @@ describe('HostsPanel 连接状态（真实 client.js）', () => {
     const { routes } = baseRoutes({ credentials: () => ({ ...STATUS_OK, invalidated: 0 }) })
     const panel = loadPanel(routes)
     await connectFirst(panel)
+    buttonByText(panel.view.tree, '主机管理').props.onClick()
+    await panel.view.flush()
     buttonByText(panel.view.tree, '编辑').props.onClick()
     await panel.view.flush()
     const nameInput = [...walk(panel.view.tree)].find((n) => n.type === 'input' && n.props.id === 'dsh-ssh-name')
@@ -584,6 +636,26 @@ describe('FileBrowserSection（真实 client.js）', () => {
     assert.deepEqual(requested, ['/old', '/'])
   })
 
+  test('文本预览比较同一服务器内的第二份文件', async () => {
+    const paths = []
+    const browser = await mountBrowser(({ path }) => {
+      paths.push(path)
+      const contents = path === '/a.txt' ? 'same\nold\nkeep' : 'same\nnew\nkeep'
+      return { ok: true, name: path.slice(1), path, size: contents.length, kind: 'text', text: contents }
+    })
+    const label = [...walk(browser.tree)].find(node => node.type === 'span' && textOf(node) === 'a.txt' && node.props.onClick)
+    label.props.onClick()
+    await browser.flush()
+    const input = [...walk(browser.tree)].find(node => node.props['aria-label'] === '远程对比文件路径')
+    input.props.onChange({ target: { value: '/backup.txt' } })
+    await browser.flush()
+    buttonByText(browser.tree, '对比远程文件').props.onClick()
+    await browser.flush()
+    assert.deepEqual(paths, ['/a.txt', '/backup.txt'])
+    assert.match(textOf(browser.tree), /- 2  old/u)
+    assert.match(textOf(browser.tree), /\+ 2  new/u)
+  })
+
   test('#8 回归：加载中关闭预览，响应到达后不会重新打开', async () => {
     let release
     const browser = await mountBrowser(() => new Promise((resolve) => {
@@ -670,6 +742,30 @@ describe('FileBrowserSection（真实 client.js）', () => {
   })
 })
 
+test('卡片工具只展开所选内容，远程文件可独立展开', async () => {
+  const panel = loadPanel(baseRoutes().routes)
+  await connectFirst(panel)
+  const click = async label => {
+    buttonByText(panel.view.tree, label).props.onClick()
+    await panel.view.flush()
+  }
+  const isExpanded = label => buttonByText(panel.view.tree, label).props['aria-expanded']
+  assert.equal(isExpanded('巡检快照'), false)
+  assert.equal(buttonByText(panel.view.tree, '编辑'), undefined)
+  await click('远程文件')
+  await click('巡检快照')
+  assert.equal(findComponent(panel.view.tree, 'SnapshotPanel').props.active, true)
+  await click('主机管理')
+  assert.equal(findComponent(panel.view.tree, 'SnapshotPanel').props.active, false)
+  assert.ok(buttonByText(panel.view.tree, '编辑'))
+  await click('操作记录')
+  assert.equal(buttonByText(panel.view.tree, '编辑'), undefined)
+  assert.ok(buttonByText(panel.view.tree, '清空操作记录'))
+  await click('操作记录')
+  assert.equal(isExpanded('操作记录'), false)
+  assert.equal(isExpanded('远程文件'), true)
+})
+
 test('连续采集巡检快照后显示指标变化', async () => {
   let disk = 20
   const { routes } = baseRoutes({ snapshot: () => ({ ok: true, snapshot: {
@@ -685,4 +781,55 @@ test('连续采集巡检快照后显示指标变化', async () => {
     await section.flush()
   }
   assert.match(textOf(section.tree), /30% → 40%/u)
+})
+
+test('启用 24 小时趋势时每次仅请求资源并从相邻快照计算 CPU 百分比', async () => {
+  let samples = 0
+  const { routes } = baseRoutes({ snapshot: () => {
+    const index = samples++
+    return { ok: true, snapshot: {
+      capturedAt: Date.now() - (1 - index) * 300_000, diskUsedPercent: 20,
+      memoryTotalKiB: 1024, memoryAvailableKiB: 512, load: [0.2, 0.3, 0.4],
+      cpu: [1000 + index * 100, 800 + index * 75], services: [],
+    } }
+  } })
+  const panel = loadPanel(routes)
+  await connectFirst(panel)
+  const element = findComponent(panel.view.tree, 'SnapshotPanel')
+  const section = panel.runtime.mount(element.type, { ...element.props, active: true })
+  buttonByText(section.tree, '资源趋势').props.onClick()
+  await section.flush()
+  const checkbox = [...walk(section.tree)].find(node => node.props.type === 'checkbox')
+  assert.equal(checkbox.props.checked, false)
+  assert.equal(findComponent(section.tree, 'ResourceTrend'), undefined)
+  assert.equal(panel.calls.some(call => call.name === 'snapshot'), false)
+  checkbox.props.onChange({ target: { checked: true } })
+  await section.flush()
+  await panel.poll()
+  await section.flush()
+  const trend = findComponent(section.tree, 'ResourceTrend')
+  assert.equal(trend.props.samples.at(-1).usage, 25)
+  assert.equal(trend.props.samples.at(-1).memory, 50)
+  const charts = panel.runtime.mount(trend.type, trend.props)
+  const series = [...walk(charts.tree)].filter(node => node.type === 'path' && node.props.fill === 'none')
+  assert.match(series[1].props.d, /^M3\.00,.* L297\.00,/u, '两条有效样本应横跨绘图区并以折线连接')
+  assert.equal([...walk(charts.tree)].filter(node => node.type === 'time').length, 2)
+  assert.ok(panel.calls.filter(call => call.name === 'snapshot').every(call => !('services' in call.body)))
+  for (const [label, delay] of [['5 秒', 5000], ['10 秒', 10000], ['30 秒', 30000], ['1 分钟', 60000], ['5 分钟', 300000]]) {
+    buttonByText(section.tree, label).props.onClick()
+    await section.flush()
+    assert.equal(buttonByText(section.tree, label).props['aria-pressed'], true)
+    assert.ok([...panel.intervals.values()].some(timer => timer.delay === delay))
+  }
+  buttonByText(section.tree, '巡检设置').props.onClick()
+  await section.flush()
+  assert.equal(findComponent(section.tree, 'ResourceTrend'), undefined)
+  assert.equal(buttonByText(section.tree, '资源趋势').props['aria-expanded'], false)
+  buttonByText(section.tree, '资源趋势').props.onClick()
+  await section.flush()
+  checkbox.props.onChange({ target: { checked: false } })
+  await section.flush()
+  assert.equal(findComponent(section.tree, 'ResourceTrend'), undefined)
+  assert.equal(buttonByText(section.tree, '5 分钟'), undefined)
+  assert.equal([...panel.intervals.values()].some(timer => timer.delay === 300000), false)
 })

@@ -7,7 +7,7 @@
  * - 登录完成后把终端句柄按 Session 保存，供聊天内的确认式命令工具使用。
  * - 密码/口令只写入 PTY，不进入 Session 日志、聊天文本或工具结果。
  */
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { execFile, spawn } from 'node:child_process'
 import { mkdtemp, open, readdir as readdirAsync, rm, rmdir, stat as statAsync } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
@@ -18,6 +18,7 @@ import { Resolver } from 'node:dns/promises'
 import { isIP } from 'node:net'
 
 const API_ROOT = '/ssh-servers/api'
+const pluginVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
 const RECORD_SCOPE = 'ssh-servers'
 const MAX_BODY_BYTES = 64 * 1024
 const MAX_UPLOAD_BYTES = 32 * 1024 * 1024
@@ -705,6 +706,10 @@ async function connectHandler(ctx, req, res) {
   pendingConnects.set(hostId, attempt)
   let keepTerminal = false
   try {
+    const active = body.offlineOnly === true ? latestHostConnection(hostId) : undefined
+    if (active !== undefined && describeConnection(active).alive) {
+      return writeJson(res, 409, { ok: false, code: 'already-connected', message: msg('主机已在线，已跳过重连。', 'The host is online. Reconnection was skipped.') })
+    }
     const record = await readRecord(ctx, hostId)
     if (record === undefined) {
       return writeJson(res, 409, { ok: false, code: 'credential-missing', message: msg("该服务器还没有保存连接配置，请先保存。", "No connection profile saved for this server. Save it first.") })
@@ -2048,6 +2053,7 @@ function snapshotCommand(services) {
     'df -Pk / | awk \'NR == 2 { sub(/%$/, "", $5); print "disk", $5 }\'',
     'awk \'/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2} END {if(t>0 && a<=t && a!="") print "memory", t, a}\' /proc/meminfo',
     'awk \'{print "load", $1, $2, $3}\' /proc/loadavg',
+    'awk \'NR==1 && $1=="cpu" {for(i=2;i<=9;i++) total+=$i; printf "cpu %.0f %.0f\\n", total, $5+$6}\' /proc/stat 2>/dev/null || true',
   ]
   for (const service of services) {
     const unit = posixQuote(service)
@@ -2062,9 +2068,11 @@ function parseSnapshot(output, services) {
   const memory = lines.find(line => /^memory \d+ \d+$/u.test(line))?.split(' ')
   const load = lines.find(line => /^load(?: \d+(?:\.\d+)?){3}$/u.test(line))?.split(' ')
   if (disk === undefined || memory === undefined || load === undefined) return undefined
+  const cpu = lines.find(line => /^cpu \d+ \d+$/u.test(line))?.split(' ').slice(1).map(Number)
   return {
     capturedAt: Date.now(), diskUsedPercent: Number(disk[1]), memoryTotalKiB: Number(memory[1]), memoryAvailableKiB: Number(memory[2]),
     load: load.slice(1).map(Number),
+    ...(cpu === undefined ? {} : { cpu }),
     services: services.map(name => {
       const value = lines.find(line => line.startsWith(`service ${name} `))?.slice(name.length + 9)
       return { name, state: /^(active|inactive|failed|activating|deactivating|reloading|maintenance|refreshing)$/u.test(value ?? '') ? value : 'unknown' }
@@ -2072,27 +2080,114 @@ function parseSnapshot(output, services) {
   }
 }
 
+function diagnosticCommands(services, timers, httpPort, reportPath, httpPath = '/') {
+  const commands = []
+  for (const [kind, units] of [['unit', services], ['timer', timers]]) {
+    for (const name of units) {
+      const unit = posixQuote(name)
+      const properties = kind === 'unit' ? 'LoadState,ActiveState,SubState,MainPID,NRestarts,Result'
+        : 'LoadState,ActiveState,SubState,LastTriggerUSec,NextElapseUSecRealtime,NextElapseUSecMonotonic,Unit'
+      commands.push(
+        `printf 'diag ${kind} %s\\n' ${unit}`,
+        `systemctl show --no-pager -p ${properties} -- ${unit} 2>/dev/null | sed 's/^/property /'`,
+        `logs=$(journalctl --quiet --no-pager -o short-iso -n 20 -u ${unit} 2>/dev/null); printf '%s\\n' "$logs" | cut -c 1-600 | sed '/^$/d; s/^/log /'`,
+      )
+      if (kind === 'timer') {
+        commands.push(`job=$(systemctl show -p Unit --value -- ${unit} 2>/dev/null); case "$job" in ''|-*) ;; *.service) systemctl show -p Result,ExecMainStatus -- "$job" 2>/dev/null | sed 's/^/property /'; journalctl --quiet --no-pager -o short-iso -n 20 -u "$job" 2>/dev/null | cut -c 1-600 | sed 's/^/joblog /';; esac`)
+        commands.push(`systemctl list-timers --all --no-pager --no-legend -- ${unit} 2>/dev/null | awk '$1 ~ /^[A-Z][a-z][a-z]$/ && $2 ~ /^[0-9][0-9][0-9][0-9]-/ {print "property NextScheduled="$1" "$2" "$3" "$4; exit}'`)
+      }
+    }
+  }
+  if (services.length) commands.push("printf 'diag sockets\\n'; if command -v ss >/dev/null 2>&1; then ss -H -lntup 2>/dev/null | head -n 256 | cut -c 1-500 | sed 's/^/socket /'; fi")
+  if (httpPort !== undefined) {
+    const url = posixQuote(`http://127.0.0.1:${httpPort}${httpPath}`)
+    commands.push(`printf 'diag http\\n'; code=$(curl -q --noproxy '*' --proto '=http' --globoff -s -o /dev/null -w '%{http_code}' --max-time 3 -- ${url} 2>/dev/null); printf 'status %s\\n' "${httpPort} $code"`)
+  }
+  if (reportPath !== undefined) {
+    const path = posixQuote(reportPath)
+    commands.push(`printf 'diag report\\n'; if [ -f ${path} ] && [ -r ${path} ]; then printf 'report '; head -c 1048577 < ${path} | base64 | tr -d '\\n'; printf '\\n'; fi`)
+  }
+  return commands.join('\n')
+}
+
+function parseDiagnostics(output, services, timers, httpPort, reportPath, httpPath = '/') {
+  const sections = new Map([...services.map(name => ['unit', name]), ...timers.map(name => ['timer', name])]
+    .map(([kind, name]) => [`${kind} ${name}`, { name, properties: {}, logs: [], jobLogs: [] }]))
+  const sockets = []
+  let section = ''
+  const http = httpPort === undefined ? undefined : { port: httpPort, path: httpPath, status: null }
+  let report = reportPath === undefined ? undefined : { state: 'unreadable' }
+  for (const line of output.split(/\r?\n/u)) {
+    if (line.startsWith('diag ')) { section = line.slice(5); continue }
+    const unit = sections.get(section)
+    const property = /^property ([A-Za-z]+)=(.*)$/u.exec(line)
+    if (unit && property) unit.properties[property[1]] = property[2]
+    if (unit && line.startsWith('log ') && unit.logs.length < 20) unit.logs.push(line.slice(4))
+    if (unit && line.startsWith('joblog ') && unit.jobLogs.length < 20) unit.jobLogs.push(line.slice(7))
+    if (section === 'sockets' && line.startsWith('socket ')) sockets.push(line.slice(7))
+    if (section === 'http' && http) {
+      const status = /^status \d+ ([1-5]\d\d)$/u.exec(line)
+      if (status) http.status = Number(status[1])
+    }
+    if (section === 'report' && report && /^report [A-Za-z0-9+/=]*$/u.test(line)) {
+      const buffer = Buffer.from(line.slice(7), 'base64')
+      report = { state: buffer.length > 1048576 ? 'too-large' : 'invalid' }
+      if (report.state === 'invalid') {
+        try {
+          const data = JSON.parse(buffer.toString('utf8'))
+          const edition = Array.isArray(data) ? data[0] : data?.editions?.[0] ?? data
+          if (/^\d{4}-\d{2}-\d{2}$/u.test(edition?.date) && Array.isArray(edition.github) && Array.isArray(edition.ai)) {
+            report = { state: 'valid', date: edition.date, github: edition.github.length, ai: edition.ai.length }
+          }
+        } catch { /* JSON 格式无效。 */ }
+      }
+    }
+  }
+  const serviceDetails = services.map(name => {
+    const unit = sections.get(`unit ${name}`)
+    const pid = unit.properties.MainPID
+    const ports = /^[1-9]\d*$/u.test(pid ?? '') ? sockets.filter(line => line.includes(`pid=${pid},`))
+      .map(line => line.trim().split(/\s+/u)).map(fields => `${fields[0]} ${fields[4]}`) : []
+    return { ...unit, ports: [...new Set(ports)] }
+  })
+  return { services: serviceDetails, timers: timers.map(name => sections.get(`timer ${name}`)), http, report }
+}
+
 async function snapshotHandler(ctx, req, res) {
   const parsed = await readPostBody(ctx, req, res)
   if (!parsed.ok) return
-  const { hostId, services = [] } = parsed.body
+  const { hostId, sessionId, services = [], timers = [], httpPort, httpPath = '/', reportPath } = parsed.body
   if (typeof hostId !== 'string' || !ID_PATTERN.test(hostId) || !Array.isArray(services) || services.length > 8
-    || services.some(unit => typeof unit !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.@-]{0,94}(?:\.service)?$/u.test(unit))) {
-    return writeJson(res, 400, { ok: false, code: 'invalid-services', message: msg('请输入最多 8 个有效的 systemd 服务名。', 'Enter up to eight valid systemd service names.') })
+    || services.some(unit => typeof unit !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.@-]{0,94}(?:\.service)?$/u.test(unit))
+    || !Array.isArray(timers) || timers.length > 8
+    || timers.some(unit => typeof unit !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.@-]{0,94}\.timer$/u.test(unit))
+    || (httpPort !== undefined && (!Number.isInteger(httpPort) || httpPort < 1 || httpPort > 65535))
+    || typeof httpPath !== 'string' || !/^\/[A-Za-z0-9._~/%?=&-]{0,255}$/u.test(httpPath)
+    || (reportPath !== undefined && (!normalizeRemotePath(reportPath) || normalizeRemotePath(reportPath) === '/'))) {
+    return writeJson(res, 400, { ok: false, code: 'invalid-services', message: msg('请检查服务名、定时器名（各最多 8 个）、HTTP 端口和日报 JSON 绝对路径。', 'Check the service and timer names (up to 8 each), HTTP port, and absolute report JSON path.') })
   }
   const connection = requireLiveHost(res, hostId)
   if (connection === undefined) return
+  if (sessionId !== undefined && connection.sessionId !== sessionId) {
+    return writeJson(res, 409, changedConnection())
+  }
   const resolved = await resolveFsTarget(ctx, res, hostId)
   if (!resolved.ok) return
   if (latestHostConnection(hostId) !== connection || !sameBinding(bindingOf(connection), bindingOf(resolved.record))) {
     return writeJson(res, 409, changedConnection())
   }
   const units = [...new Set(services)]
+  const timerUnits = [...new Set(timers)]
+  const diagnostics = diagnosticCommands(units, timerUnits, httpPort, normalizeRemotePath(reportPath), httpPath)
   try {
-    const output = await execRemote(resolved.target, snapshotCommand(units), { timeoutMs: 15_000, maxBytes: 16 * 1024 })
+    const output = await execRemote(resolved.target, [snapshotCommand(units), diagnostics].join('\n'), {
+      timeoutMs: 25_000, maxBytes: diagnostics ? 2 * 1024 * 1024 : 16 * 1024,
+    })
     if (latestHostConnection(hostId) !== connection) return writeJson(res, 409, changedConnection())
     const snapshot = parseSnapshot(output, units)
-    if (snapshot !== undefined) return writeJson(res, 200, { ok: true, snapshot })
+    if (snapshot !== undefined) return writeJson(res, 200, {
+      ok: true, snapshot, diagnostics: diagnostics ? parseDiagnostics(output, units, timerUnits, httpPort, reportPath, httpPath) : undefined,
+    })
   } catch { /* 下方返回可操作的统一提示。 */ }
   return writeJson(res, 409, { ok: false, code: 'snapshot-failed', message: msg('无法采集巡检快照。请确认远端为 Linux，且当前密钥可用于后台连接。', 'Could not capture a snapshot. Check that the host runs Linux and the key works for background connections.') })
 }
@@ -2577,6 +2672,9 @@ export const inject = ['webServer']
 
 export function apply(ctx) {
   const routes = [
+    { path: `${API_ROOT}/version`, handler: async (req, res) => {
+      if ((await readPostBody(ctx, req, res)).ok) writeJson(res, 200, { ok: true, version: pluginVersion })
+    } },
     { path: `${API_ROOT}/connect`, handler: (req, res) => connectHandler(ctx, req, res) },
     { path: `${API_ROOT}/connect/cancel`, handler: (req, res) => cancelConnectHandler(ctx, req, res) },
     { path: `${API_ROOT}/disconnect`, handler: (req, res) => disconnectHandler(ctx, req, res) },
@@ -2696,6 +2794,8 @@ export const __test__ = {
   uploadCheckCommand,
   parseUploadCheck,
   snapshotCommand,
+  diagnosticCommands,
+  parseDiagnostics,
   parseSnapshot,
   snapshotHandler,
 }
