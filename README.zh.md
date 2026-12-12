@@ -4,7 +4,16 @@
 
 [English](https://github.com/Laivikto/dsh-ssh-servers/blob/main/README.md) · [npm](https://www.npmjs.com/package/@laivikto/dsh-ssh-servers) · [版本发布](https://github.com/Laivikto/dsh-ssh-servers/releases) · [反馈问题](https://github.com/Laivikto/dsh-ssh-servers/issues)
 
-## 2.3.0 新功能
+## 2.4.0 新功能
+
+- **连接自检**　进入「主机管理」逐项查看 DNS、握手、主机指纹和认证结果。遇到问题时可以复制脱敏报告。
+- **文件与传输**　从最近访问记录打开文件，搜索预览并跳转到匹配行。传输队列支持暂停、继续和批量重试。
+- **巡检提醒**　在「巡检设置」填写磁盘和内存阈值，选择是否提醒未运行的服务。采集快照或开启资源趋势后即可查看提醒。
+- **跳板机与项目**　导入 OpenSSH 配置时可使用一个具名跳板机。从主机卡片可回到最近 5 个远程项目。
+
+升级后默认手动复制巡检提示词。如需连接时自动复制，请在「配置备份与恢复」中开启。
+
+## 常用操作
 
 | 你想做什么 | 从哪里开始 |
 | --- | --- |

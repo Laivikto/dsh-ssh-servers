@@ -17,7 +17,8 @@ if (clientVersion !== manifest.version) {
   throw new Error(`面板版本 ${clientVersion} 与包版本 ${manifest.version} 不一致。`)
 }
 
-const REQUIRED = ['index.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'package.json', 'LICENSE']
+const REQUIRED = ['index.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'package.json', 'LICENSE',
+  'locale/en.json', 'locale/zh.json', 'README.md', 'README.zh.md']
 const FORBIDDEN = [
   { pattern: /^tests\//, reason: '测试目录' },
   { pattern: /^\.github\//, reason: 'CI 配置' },

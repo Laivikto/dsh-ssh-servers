@@ -4,7 +4,16 @@ Manage remote hosts from the DSH Desktop sidebar. Open a chat in a remote projec
 
 [简体中文](https://github.com/Laivikto/dsh-ssh-servers/blob/main/README.zh.md) · [npm](https://www.npmjs.com/package/@laivikto/dsh-ssh-servers) · [Releases](https://github.com/Laivikto/dsh-ssh-servers/releases) · [Report an issue](https://github.com/Laivikto/dsh-ssh-servers/issues)
 
-## New in 2.3.0
+## New in 2.4.0
+
+- **Connection checks** show DNS, handshake, host key and authentication results in **Manage host**. Copy a redacted report when troubleshooting.
+- **Files and transfers** let you reopen recent files, find matching lines in previews, pause and resume queues, and retry failed transfers together.
+- **Health alerts** flag disk and memory thresholds or inactive services. Capture a snapshot or enable resource tracking to update the alerts.
+- **Jump hosts and projects** support one named OpenSSH jump host and shortcuts to the five most recent projects on each host card.
+
+The inspection prompt now defaults to manual copying. Enable automatic copying in **Backup and restore** if you prefer the previous behavior.
+
+## Common tasks
 
 | What you want to do | Where to start |
 | --- | --- |

@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     const SHARED_SESSION_PREFIX = 'dsh.ssh-servers.shared-session:'
     const MAX_PROFILES = 30
     const SETS_KEY = 'dsh.ssh-servers.host-sets.v1'
-    const CLIENT_VERSION = '2.3.0'
+    const CLIENT_VERSION = '2.4.0'
     const SAMPLE_INTERVALS = [5, 10, 30, 60, 300]
 
     const zh = {

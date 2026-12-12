@@ -307,7 +307,7 @@ test('共享会话保存组合、对比部分失败、只重连离线主机并�
   })
   const panel = loadPanel(routes, { profiles: [PROFILE, other], sessionId, lastSession: sessionId })
   await panel.view.flush()
-  assert.match(textOf(panel.view.tree), /面板 2\.3\.0 · 后端 2\.1\.0/u)
+  assert.match(textOf(panel.view.tree), /面板 2\.4\.0 · 后端 2\.1\.0/u)
   assert.match(textOf(panel.view.tree), /请重启 DSH/u)
   assert.match(textOf(panel.view.tree), /1\/2 台在线/u)
   for (const checkbox of [...walk(panel.view.tree)].filter(node => node.props['aria-label']?.startsWith('选入共享聊天'))) {
@@ -855,7 +855,7 @@ test('连接诊断复制固定字段，剪贴板不含服务器地址、路径�
   const clipboard = []
   const fingerprint = 'SHA256:' + 'A'.repeat(43)
   const { routes } = baseRoutes({
-    version: () => ({ ok: true, version: '2.3.0', openSsh: 'OpenSSH_for_Windows_9.5p1,' }),
+    version: () => ({ ok: true, version: '2.4.0', openSsh: 'OpenSSH_for_Windows_9.5p1,' }),
     connect: () => ({ status: 409, json: {
       ok: false, code: 'host-key-changed', message: 'admin@203.0.113.10 C:/secret/key',
       fingerprints: { presented: fingerprint }, openSsh: 'OpenSSH_9.5p1 secret.example',
@@ -869,7 +869,7 @@ test('连接诊断复制固定字段，剪贴板不含服务器地址、路径�
   const { durationMs, ...report } = JSON.parse(clipboard[0])
   assert.ok(Number.isInteger(durationMs) && durationMs >= 0)
   assert.deepEqual(report, {
-    panelVersion: '2.3.0', backendVersion: '2.3.0', openSsh: 'OpenSSH_for_Windows_9.5p1',
+    panelVersion: '2.4.0', backendVersion: '2.4.0', openSsh: 'OpenSSH_for_Windows_9.5p1',
     phase: 'ssh-connect', code: 'host-key-changed',
   })
 })

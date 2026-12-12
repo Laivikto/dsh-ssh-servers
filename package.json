@@ -1,6 +1,6 @@
 {
   "name": "@laivikto/dsh-ssh-servers",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "SSH host management for DeepSeek Harness with shared chats, OpenSSH config import, remote project chats, tmux, SFTP and Linux diagnostics.",
   "type": "module",
   "main": "index.js",
