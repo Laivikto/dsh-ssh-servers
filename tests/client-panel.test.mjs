@@ -154,7 +154,7 @@ const PROFILE = {
  * 加载插件并取出 HostsPanel。
  * routes：接口名 → (body) => 返回值（对象 = 200 成功；{ status, json } = 指定状态码；Promise 可延迟）。
  */
-function loadPanel(routes, { sessionId = 'sess-panel01', lastSession, onUpload, dom, openSession = () => {}, profile = PROFILE, profiles = [profile] } = {}) {
+function loadPanel(routes, { sessionId = 'sess-panel01', lastSession, onUpload, dom, clipboard, openSession = () => {}, profile = PROFILE, profiles = [profile] } = {}) {
   const runtime = createRuntime()
   const intervals = new Map()
   let intervalId = 0
@@ -167,6 +167,7 @@ function loadPanel(routes, { sessionId = 'sess-panel01', lastSession, onUpload, 
   }
   const sandbox = {
     console,
+    navigator: clipboard && { clipboard: { writeText: clipboard } },
     AbortController,
     setTimeout: (fn, ms) => setTimeout(fn, Math.min(ms ?? 0, 5)),
     clearTimeout,
@@ -206,6 +207,7 @@ function loadPanel(routes, { sessionId = 'sess-panel01', lastSession, onUpload, 
       calls.push({ name, body })
       const handler = routes[name]
       const result = handler === undefined ? { status: 404, json: { ok: false } } : await handler(body)
+      if (result?.blob) return result
       const isWrapped = result !== null && typeof result === 'object' && 'status' in result && 'json' in result
       const status = isWrapped ? result.status : 200
       const json = isWrapped ? result.json : result
@@ -599,6 +601,7 @@ describe('FileBrowserSection（真实 client.js）', () => {
       })),
       'fs-preview': previewHandler,
       'fs-upload/check': options?.onCheck ?? (() => ({ ok: true, exists: false })),
+      'fs-download-raw': options?.onDownload,
     })
     const panel = loadPanel(routes, options)
     await connectFirst(panel)
@@ -612,6 +615,30 @@ describe('FileBrowserSection（真实 client.js）', () => {
     await browser.flush()
     return browser
   }
+
+  test('只看目录可叠加名称筛选，关闭后恢复匹配文件', async () => {
+    let requests = 0
+    const browser = await mountBrowser(undefined, { onList: () => {
+      requests++
+      return { ok: true, path: '/', entries: [
+        { name: 'project', type: 'dir' }, { name: 'project.txt', type: 'file' }, { name: 'other', type: 'dir' },
+      ] }
+    } })
+    const names = () => [...walk(browser.tree)].filter(node => node.props.className?.startsWith('dsh-fs-label')).map(textOf)
+    const toggle = checked => [...walk(browser.tree)].find(node => node.type === 'label' && textOf(node) === '只看目录')
+      .children[0].props.onChange({ target: { checked } })
+    toggle(true)
+    await browser.flush()
+    assert.deepEqual(names(), ['other', 'project'])
+    const input = [...walk(browser.tree)].find(node => node.props.className === 'dsh-fs-filter')
+    input.props.onChange({ target: { value: 'PROJ' } })
+    await browser.flush()
+    assert.deepEqual(names(), ['project'])
+    toggle(false)
+    await browser.flush()
+    assert.deepEqual(names(), ['project', 'project.txt'])
+    assert.equal(requests, 1)
+  })
 
   test('部分目录条目可继续加载', async () => {
     const limits = []
@@ -726,8 +753,82 @@ describe('FileBrowserSection（真实 client.js）', () => {
     assert.match(textOf(browser.tree), /目标文件内容不同/u)
   })
 
+  test('顺序上传保留失败文件，冲突暂停且重试重新确认覆盖', async () => {
+    const uploads = []
+    let failedChecks = 0
+    const browser = await mountBrowser(undefined, {
+      onCheck: ({ name }) => ({ ok: true, exists: name === 'collision.txt' || (name === 'failed.txt' && ++failedChecks > 1) }),
+      onUpload(meta) {
+        uploads.push([meta.name, meta.overwrite])
+        if (meta.name === 'failed.txt' && !meta.overwrite) {
+          return { status: 409, body: { ok: false, code: 'upload-failed' } }
+        }
+        return { status: 200, body: { ok: true, path: '/' + meta.name } }
+      },
+    })
+    const drop = [...walk(browser.tree)].find(node => typeof node.props.onDrop === 'function')
+    drop.props.onDrop({ preventDefault() {}, dataTransfer: {
+      files: ['first.txt', 'failed.txt', 'collision.txt'].map(name => ({ name, size: 5 })),
+    } })
+    await browser.flush()
+    buttonByText(browser.tree, '依次上传无冲突文件').props.onClick()
+    await browser.flush()
+    assert.deepEqual(uploads, [['first.txt', false], ['failed.txt', false]])
+    assert.ok(buttonByText(browser.tree, '重试').props.disabled)
+    buttonByText(browser.tree, '确认覆盖').props.onClick()
+    await browser.flush()
+    buttonByText(browser.tree, '重试').props.onClick()
+    await browser.flush()
+    assert.deepEqual(uploads, [['first.txt', false], ['failed.txt', false], ['collision.txt', true]])
+    buttonByText(browser.tree, '确认覆盖').props.onClick()
+    await browser.flush()
+    assert.deepEqual(uploads.at(-1), ['failed.txt', true])
+  })
+
+  test('下载逐项运行并保留失败项供重试', async () => {
+    const starts = []
+    const saved = []
+    const first = Promise.withResolvers()
+    const browser = await mountBrowser(undefined, {
+      onList: () => ({ ok: true, path: '/', entries: ['a.txt', 'b.txt'].map(name => ({ name, type: 'file', size: 3 })) }),
+      async onDownload({ path }) {
+        starts.push(path)
+        if (starts.length === 1) return first.promise
+        return { ok: true, headers: { get: () => null }, blob: async () => new Blob(['abc']) }
+      },
+      dom: { document: {
+        baseURI: 'http://127.0.0.1/',
+        head: { appendChild() {} },
+        body: { appendChild() {}, removeChild() {} },
+        createElement: () => ({ setAttribute() {}, click() { saved.push(this.download) } }),
+      } },
+    })
+    const [downloadA, downloadB] = buttons(browser.tree).filter(node => node.props.title === '下载')
+    downloadA.props.onClick()
+    downloadB.props.onClick()
+    await browser.flush()
+    assert.deepEqual(starts, ['/a.txt'])
+    buttonByText(browser.tree, '暂停队列').props.onClick()
+    await browser.flush()
+    first.resolve({ status: 404, json: { ok: false, code: 'not-found' } })
+    await browser.flush()
+    assert.deepEqual(starts, ['/a.txt'])
+    buttonByText(browser.tree, '继续队列').props.onClick()
+    await browser.flush()
+    assert.deepEqual(starts, ['/a.txt', '/b.txt'])
+    assert.deepEqual(saved, ['b.txt'])
+    buttonByText(browser.tree, '重试').props.onClick()
+    await browser.flush()
+    assert.deepEqual(starts, ['/a.txt', '/b.txt', '/a.txt'])
+    assert.deepEqual(saved, ['b.txt', 'a.txt'])
+  })
+
   test('上传结果未知时需检查目标目录再操作', async () => {
-    const browser = await mountBrowser(undefined, { onUpload: () => ({ status: 409, body: { ok: false, code: 'upload-result-unknown' } }) })
+    const uploads = []
+    const browser = await mountBrowser(undefined, { onUpload(meta) {
+      uploads.push(meta)
+      return uploads.length === 1 ? { status: 502, body: null } : { status: 200, body: { ok: true, path: '/sample.txt' } }
+    } })
     const drop = [...walk(browser.tree)].find(node => typeof node.props.onDrop === 'function')
     drop.props.onDrop({ preventDefault() {}, dataTransfer: { files: [{ name: 'sample.txt', size: 5 }] } })
     await browser.flush()
@@ -735,10 +836,41 @@ describe('FileBrowserSection（真实 client.js）', () => {
     await browser.flush()
     assert.match(textOf(browser.tree), /上传结果待确认/u)
     assert.ok(buttonByText(browser.tree, '选择或拖入文件').props.disabled)
+    assert.equal(buttonByText(browser.tree, '重试'), undefined)
     await buttonByText(browser.tree, '核对目标文件').props.onClick()
     await browser.flush()
     assert.match(textOf(browser.tree), /目标文件未找到/u)
     assert.ok(!buttonByText(browser.tree, '选择或拖入文件').props.disabled)
+    buttonByText(browser.tree, '重试').props.onClick()
+    await browser.flush()
+    assert.equal(uploads.length, 1)
+    buttonByText(browser.tree, '上传').props.onClick()
+    await browser.flush()
+    assert.deepEqual(uploads.map(meta => meta.overwrite), [false, false])
+    assert.match(textOf(browser.tree), /写入完成/u)
+  })
+})
+
+test('连接诊断复制固定字段，剪贴板不含服务器地址、路径、用户名或指纹', async () => {
+  const clipboard = []
+  const fingerprint = 'SHA256:' + 'A'.repeat(43)
+  const { routes } = baseRoutes({
+    version: () => ({ ok: true, version: '2.3.0', openSsh: 'OpenSSH_for_Windows_9.5p1,' }),
+    connect: () => ({ status: 409, json: {
+      ok: false, code: 'host-key-changed', message: 'admin@203.0.113.10 C:/secret/key',
+      fingerprints: { presented: fingerprint }, openSsh: 'OpenSSH_9.5p1 secret.example',
+    } }),
+  })
+  const panel = loadPanel(routes, { clipboard: value => clipboard.push(value) })
+  await connectFirst(panel)
+  assert.match(textOf(panel.view.tree), /SHA256:/u)
+  await buttonByText(panel.view.tree, '复制脱敏诊断报告').props.onClick()
+  await panel.view.flush()
+  const { durationMs, ...report } = JSON.parse(clipboard[0])
+  assert.ok(Number.isInteger(durationMs) && durationMs >= 0)
+  assert.deepEqual(report, {
+    panelVersion: '2.3.0', backendVersion: '2.3.0', openSsh: 'OpenSSH_for_Windows_9.5p1',
+    phase: 'ssh-connect', code: 'host-key-changed',
   })
 })
 
@@ -764,6 +896,79 @@ test('卡片工具只展开所选内容，远程文件可独立展开', async ()
   await click('操作记录')
   assert.equal(isExpanded('操作记录'), false)
   assert.equal(isExpanded('远程文件'), true)
+})
+
+test('最近访问重新打开文件，预览搜索在多处匹配间前进', async () => {
+  const { routes } = baseRoutes({ 'fs-preview': ({ path }) => ({
+    ok: true, name: 'config.txt', path, kind: 'text', size: 18, text: 'one\nmatch\nmatch', truncated: false,
+  }) })
+  const panel = loadPanel(routes)
+  await connectFirst(panel)
+  buttonByText(panel.view.tree, '远程文件').props.onClick()
+  await panel.view.flush()
+  const element = findComponent(panel.view.tree, 'FileBrowserSection')
+  panel.storage.set('dsh.ssh-servers.recent-files.v1:' + element.props.bindingKey,
+    JSON.stringify([{ kind: 'file', path: '/etc/config.txt' }]))
+  element.props.onRecentChange()
+  await panel.view.flush()
+  buttonByText(panel.view.tree, '/etc/config.txt').props.onClick()
+  await panel.view.flush()
+  const opened = findComponent(panel.view.tree, 'FileBrowserSection')
+  const file = panel.runtime.mount(opened.type, opened.props)
+  await file.flush()
+  assert.ok(panel.calls.some(call => call.name === 'fs-preview' && call.body.path === '/etc/config.txt'))
+  buttonByText(file.tree, '搜索预览').props.onClick()
+  await file.flush()
+  const finder = findComponent(file.tree, 'PreviewText')
+  const preview = panel.runtime.mount(finder.type, finder.props)
+  const search = [...walk(preview.tree)].find(node => node.props.type === 'search')
+  search.props.onChange({ target: { value: 'match' } })
+  await preview.flush()
+  assert.match(textOf(preview.tree), /第 1\/2 处 · 第 2 行/u)
+  buttons(preview.tree).find(node => node.props['aria-label'] === '下一处匹配').props.onClick()
+  await preview.flush()
+  assert.match(textOf(preview.tree), /第 2\/2 处 · 第 3 行/u)
+  assert.equal(textOf([...walk(preview.tree)].find(node => node.type === 'mark')), 'match')
+})
+
+test('巡检阈值触发主机卡片提醒，后续正常快照清除提醒', async () => {
+  let disk = 90
+  const { routes } = baseRoutes({ snapshot: () => ({ ok: true, snapshot: {
+    capturedAt: Date.now(), diskUsedPercent: disk, memoryTotalKiB: 1024, memoryAvailableKiB: 512,
+    load: [0.2, 0.3, 0.4], services: [],
+  } }) })
+  const panel = loadPanel(routes)
+  await connectFirst(panel)
+  const element = findComponent(panel.view.tree, 'SnapshotPanel')
+  panel.storage.set(element.props.storageKey, JSON.stringify({ thresholds: { healthDisk: '80' } }))
+  const section = panel.runtime.mount(element.type, element.props)
+  await buttonByText(section.tree, '采集快照').props.onClick()
+  await section.flush()
+  await panel.view.flush()
+  assert.match(textOf(panel.view.tree), /磁盘使用率 90\.0%/u)
+  disk = 50
+  await buttonByText(section.tree, '采集快照').props.onClick()
+  await section.flush()
+  await panel.view.flush()
+  assert.doesNotMatch(textOf(panel.view.tree), /磁盘使用率 90\.0%/u)
+})
+
+test('连接自检从主机管理运行并显示中止阶段', async () => {
+  const { routes } = baseRoutes({ 'connection-probe': () => ({ ok: true, code: 'host-key-unknown', stages: {
+    dns: 'pass', handshake: 'pass', fingerprint: 'fail', authentication: 'skip',
+  } }) })
+  const panel = loadPanel(routes)
+  await panel.view.flush()
+  buttonByText(panel.view.tree, '主机管理').props.onClick()
+  await panel.view.flush()
+  const element = findComponent(panel.view.tree, 'ConnectionProbe')
+  const probe = panel.runtime.mount(element.type, element.props)
+  await buttonByText(probe.tree, '运行连接自检').props.onClick()
+  await probe.flush()
+  assert.match(textOf(probe.tree), /SSH 握手通过主机指纹失败认证未检查/u)
+  const request = panel.calls.find(call => call.name === 'connection-probe')
+  assert.equal(request.body.hostId, PROFILE.id)
+  assert.equal(Object.keys(request.body).filter(key => key !== 'lang').join(), 'hostId')
 })
 
 test('连续采集巡检快照后显示指标变化', async () => {
@@ -805,11 +1010,19 @@ test('启用 24 小时趋势时每次仅请求资源并从相邻快照计算 CPU
   assert.equal(panel.calls.some(call => call.name === 'snapshot'), false)
   checkbox.props.onChange({ target: { checked: true } })
   await section.flush()
-  await panel.poll()
+  const sampler = [...panel.intervals.values()].find(timer => timer.delay === 300_000)
+  assert.ok(sampler)
+  await sampler.fn()
   await section.flush()
   const trend = findComponent(section.tree, 'ResourceTrend')
   assert.equal(trend.props.samples.at(-1).usage, 25)
   assert.equal(trend.props.samples.at(-1).memory, 50)
+  assert.equal(panel.storage.get(element.props.storageKey), undefined, '采样不立即写入历史')
+  const persist = [...panel.intervals.values()].find(timer => timer.delay === 60_000)
+  assert.ok(persist)
+  persist.fn()
+  await section.flush()
+  assert.equal(JSON.parse(panel.storage.get(element.props.storageKey)).samples.length, 2)
   const charts = panel.runtime.mount(trend.type, trend.props)
   const series = [...walk(charts.tree)].filter(node => node.type === 'path' && node.props.fill === 'none')
   assert.match(series[1].props.d, /^M3\.00,.* L297\.00,/u, '两条有效样本应横跨绘图区并以折线连接')
@@ -850,21 +1063,73 @@ test('文件浏览器从已加载目录开始聊天并保存重连上下文', as
   assert.equal(request.projectPath, '/srv/demo')
   assert.equal(opened.at(-1), request.sessionId)
   assert.equal(JSON.parse(panel.storage.get('dsh.ssh-servers.chat-context:' + request.sessionId)).projectPath, '/srv/demo')
+  buttonByText(panel.view.tree, '继续上次聊天').props.onClick()
+  await panel.view.flush()
+  assert.equal(opened.at(-1), request.sessionId)
+  buttonByText(panel.view.tree, '在此新建聊天').props.onClick()
+  await panel.view.flush()
+  assert.equal(panel.calls.filter(row => row.name === 'connect').at(-1).body.projectPath, '/srv/demo')
 })
 
-test('导入勾选的 OpenSSH 别名并保留密钥路径，跳板机禁止勾选', async () => {
-  const row = { name: 'work', username: 'dev', host: 'host.example', port: 2222, keyPath: '/keys/dev', hostKeyPolicy: 'strict', skipped: [] }
+test('连接默认保留剪贴板，手动复制和启用自动复制均可用', async () => {
+  const values = []
+  const { routes } = baseRoutes()
+  const panel = loadPanel(routes, { clipboard: text => values.push(text) })
+  await connectFirst(panel)
+  assert.equal(values.length, 0)
+  buttonByText(panel.view.tree, '复制巡检提示词').props.onClick()
+  await panel.view.flush()
+  assert.equal(values.length, 1)
+  const another = loadPanel(baseRoutes().routes, { clipboard: text => values.push(text) })
+  const setting = [...walk(another.view.tree)].find(node => node.type === 'label' && textOf(node).includes('连接后自动复制巡检提示词'))
+  setting.children[0].props.onChange({ target: { checked: true } })
+  await connectFirst(another)
+  assert.equal(values.length, 2)
+})
+
+test('快域名先显示，主机卡片与文件区共享地址隐藏开关', async () => {
+  const profile = { ...PROFILE, host: '203.0.113.42' }
+  const slow = { ...PROFILE, id: 'h-slow', host: 'slow.example' }
+  const fast = { ...PROFILE, id: 'h-fast', host: 'fast.example' }
   const { routes } = baseRoutes({
-    'ssh-config': () => ({ ok: true, rows: [row, { ...row, name: 'jump', skipped: ['proxyjump'] }] }),
+    resolve: ({ host }) => host === slow.host ? new Promise(() => {}) : { ok: true, ipv4: ['198.51.100.15'], ipv6: [] },
+  })
+  const panel = loadPanel(routes, { profile, profiles: [profile, slow, fast] })
+  await connectFirst(panel)
+  assert.match(textOf(panel.view.tree), /198\.\*\*\*\.\*\*\*\.\*\*\*/u)
+  buttonByText(panel.view.tree, '远程文件').props.onClick()
+  await panel.view.flush()
+  let file = findComponent(panel.view.tree, 'FileBrowserSection')
+  assert.equal(file.props.hostAddr, '203.***.***.***')
+  file.props.addressToggle.props.onClick()
+  await panel.view.flush()
+  file = findComponent(panel.view.tree, 'FileBrowserSection')
+  assert.equal(file.props.hostAddr, profile.host)
+  file.props.addressToggle.props.onClick()
+  await panel.view.flush()
+  assert.equal(findComponent(panel.view.tree, 'FileBrowserSection').props.hostAddr, '203.***.***.***')
+})
+
+test('导入具名单跳配置并保留密钥路径，未解析的跳板禁止勾选', async () => {
+  const proxyJump = { host: '203.0.113.75', port: 22, username: 'jump', keyPath: '', hostKeyPolicy: 'strict' }
+  const row = { name: 'work', username: 'dev', host: '198.51.100.35', port: 2222, keyPath: '/keys/dev', hostKeyPolicy: 'strict', skipped: [], proxyJump }
+  const { routes } = baseRoutes({
+    'ssh-config': () => ({ ok: true, rows: [row, { ...row, host: undefined, name: 'jump', skipped: ['HostName/User/Port'] }] }),
     credentials: () => STATUS_OK,
   })
   const panel = loadPanel(routes, { profiles: [] })
   await panel.view.flush()
   buttonByText(panel.view.tree, '从 ~/.ssh/config 导入').props.onClick()
   await panel.view.flush()
-  const checks = [...walk(panel.view.tree)].filter(node => node.props.type === 'checkbox')
+  const checks = [...walk(panel.view.tree)].filter(node => node.props.type === 'checkbox' && node.props.disabled !== undefined)
   assert.equal(checks.length, 2)
   assert.equal(checks[1].props.disabled, true)
+  assert.doesNotMatch(textOf(panel.view.tree), /198\.51\.100\.35|203\.0\.113\.75/u)
+  const eye = [...walk(panel.view.tree)].find(node => node.props.title === '显示完整 IP')
+  eye.props.onClick()
+  await panel.view.flush()
+  assert.match(textOf(panel.view.tree), /198\.51\.100\.35/u)
+  assert.match(textOf(panel.view.tree), /203\.0\.113\.75/u)
   checks[0].props.onChange({ target: { checked: true } })
   await panel.view.flush()
   buttonByText(panel.view.tree, '导入选中主机').props.onClick()
@@ -872,5 +1137,7 @@ test('导入勾选的 OpenSSH 别名并保留密钥路径，跳板机禁止勾�
   const saved = JSON.parse(panel.storage.get('dsh.ssh-servers.v1'))
   assert.equal(saved.length, 1)
   assert.equal(saved[0].keyPath, row.keyPath)
+  assert.deepEqual(saved[0].proxyJump, proxyJump)
+  assert.deepEqual(panel.calls.find(call => call.name === 'credentials').body.proxyJump, proxyJump)
   assert.equal(panel.calls.find(call => call.name === 'credentials').body.hostKeyPolicy, 'strict')
 })

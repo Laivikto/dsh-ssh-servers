@@ -253,7 +253,13 @@ window.__ModuleLoader__.load({
       uploadQueue: "上传队列",
       uploadWaiting: "等待",
       uploadQueueLimit: "每批最多 20 个文件，每个文件最多 32 MB。",
-      copyDiagnostics: "复制连接诊断",
+      copyDiagnostics: "复制脱敏诊断报告",
+      uploadBatchStart: "依次上传无冲突文件",
+      transferRetry: "重试",
+      transferRemove: "移除",
+      downloadQueue: "下载队列",
+      downloadQueueLimit: "下载队列最多保留 20 项，请先移除失败项或等待下载完成。",
+      downloadRunning: "下载中…",
       diagCopied: "连接诊断已复制。",
       diagCopyFailed: "复制诊断失败。",
       activity: "操作记录",
@@ -284,6 +290,34 @@ window.__ModuleLoader__.load({
       fsRefresh: '刷新',
       fsUp: '上一级',
       fsFilter: '筛选文件名…',
+      fsDirsOnly: '只看目录',
+      recentFiles: "最近文件与目录",
+      recentFile: "文件",
+      previewFind: "搜索预览",
+      previewPrev: "上一处匹配",
+      previewNext: "下一处匹配",
+      previewPosition: "第 {current}/{total} 处 · 第 {line} 行",
+      queuePause: "暂停队列",
+      queueResume: "继续队列",
+      queueRetryAll: "重试全部失败项",
+      queueClearDone: "清理已完成",
+      healthTitle: "巡检提醒",
+      healthHint: "留空关闭资源阈值。提醒在采集快照或开启资源趋势后更新。",
+      healthDisk: "磁盘使用率",
+      healthMemory: "内存使用率",
+      healthServices: "提醒未运行的已配置服务",
+      probeStart: "运行连接自检",
+      probeBusy: "连接自检中…",
+      probeHint: "自检使用已保存的配置，需要已信任的主机指纹。",
+      probePassword: "密码认证需在交互连接中检查。",
+      probe_dns: "DNS / IP",
+      probe_dnsJump: "跳板机 DNS / IP",
+      probe_handshake: "SSH 握手",
+      probe_fingerprint: "主机指纹",
+      probe_authentication: "认证",
+      probe_pass: "通过",
+      probe_fail: "失败",
+      probe_skip: "未检查",
       fsSortName: '按名称',
       fsSortSize: '按大小',
       fsSortTime: '按时间',
@@ -301,6 +335,12 @@ window.__ModuleLoader__.load({
       hideIp: '隐藏完整 IP',
       fullIp: '完整 IP',
       maskedIp: '已隐藏部分 IP',
+      autoCopyPrompt: "连接后自动复制巡检提示词",
+      recentProjects: "最近使用的远程项目",
+      resumeProject: "继续上次聊天",
+      newProject: "在此新建聊天",
+      viaJump: "经跳板机",
+      resourceStorageFailed: "无法保存趋势数据，本次新增数据暂存在当前面板。",
       authKey: '使用密钥',
       authPassword: '使用密码',
       authHint: '选择连接这台主机时使用的认证方式。',
@@ -561,7 +601,13 @@ window.__ModuleLoader__.load({
       uploadQueue: "Upload queue",
       uploadWaiting: "Waiting",
       uploadQueueLimit: "Up to 20 files per batch, 32 MB per file.",
-      copyDiagnostics: "Copy connection report",
+      copyDiagnostics: "Copy redacted diagnostics",
+      uploadBatchStart: "Upload files without conflicts in order",
+      transferRetry: "Retry",
+      transferRemove: "Remove",
+      downloadQueue: "Download queue",
+      downloadQueueLimit: "The download queue holds up to 20 items. Remove failed items or wait for downloads to finish.",
+      downloadRunning: "Downloading…",
       diagCopied: "Connection report copied.",
       diagCopyFailed: "Could not copy the report.",
       activity: "Activity",
@@ -592,6 +638,34 @@ window.__ModuleLoader__.load({
       fsRefresh: 'Refresh',
       fsUp: 'Up one level',
       fsFilter: 'Filter by name…',
+      fsDirsOnly: 'Folders only',
+      recentFiles: "Recent files and folders",
+      recentFile: "File",
+      previewFind: "Find in preview",
+      previewPrev: "Previous match",
+      previewNext: "Next match",
+      previewPosition: "Match {current}/{total} · Line {line}",
+      queuePause: "Pause queue",
+      queueResume: "Resume queue",
+      queueRetryAll: "Retry all failed",
+      queueClearDone: "Clear completed",
+      healthTitle: "Health alerts",
+      healthHint: "Leave a limit blank to disable it. Alerts update on snapshot capture or while resource tracking is enabled.",
+      healthDisk: "Disk usage",
+      healthMemory: "Memory usage",
+      healthServices: "Alert on configured services that are not active",
+      probeStart: "Run connection check",
+      probeBusy: "Checking connection…",
+      probeHint: "The check uses saved settings and requires trusted host keys.",
+      probePassword: "Check password authentication in an interactive connection.",
+      probe_dns: "DNS / IP",
+      probe_dnsJump: "Jump host DNS / IP",
+      probe_handshake: "SSH handshake",
+      probe_fingerprint: "Host key",
+      probe_authentication: "Authentication",
+      probe_pass: "Passed",
+      probe_fail: "Failed",
+      probe_skip: "Skipped",
       fsSortName: 'By name',
       fsSortSize: 'By size',
       fsSortTime: 'By time',
@@ -609,6 +683,12 @@ window.__ModuleLoader__.load({
       hideIp: 'Hide full IP',
       fullIp: 'Full IP',
       maskedIp: 'Partially hidden',
+      autoCopyPrompt: "Copy inspection prompt after connecting",
+      recentProjects: "Recent remote projects",
+      resumeProject: "Continue last chat",
+      newProject: "Start chat here",
+      viaJump: "Via jump host",
+      resourceStorageFailed: "Trend history could not be saved. New samples are temporarily available in this panel.",
       authKey: 'Use key',
       authPassword: 'Use password',
       authHint: 'Choose how to authenticate to this host.',
@@ -637,10 +717,24 @@ window.__ModuleLoader__.load({
     }
 
     const CSS = `
-      .dsh-ssh-root{box-sizing:border-box;display:flex;flex-direction:column;gap:10px;height:100%;padding:12px;overflow:auto;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-base);font-size:13px;line-height:1.45;container-type:inline-size}
-      .dsh-ssh-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
-      .dsh-ssh-title{margin:0;font-size:15px;line-height:1.3;font-weight:650}
-      .dsh-ssh-sub{margin:2px 0 0;color:var(--dsw-alias-label-secondary);font-size:12px}
+      .dsh-ssh-root{
+        --ssh-accent:var(--dsw-alias-brand-primary);
+        --ssh-tint:color-mix(in srgb,var(--ssh-accent) 9%,transparent);
+        scroll-padding-block-start:9rem;
+        font-variant-numeric:tabular-nums;
+        box-sizing:border-box;display:flex;flex-direction:column;gap:10px;height:100%;padding:12px;overflow:auto;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-base);font-size:13px;line-height:1.45;container-type:inline-size}
+      .dsh-ssh-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+      .dsh-ssh-title{display:flex;align-items:center;gap:8px;margin:0;font-size:17px;line-height:1.4;font-weight:650;letter-spacing:-.02em}
+      .dsh-ssh-title::before{
+        content:"";width:20px;height:20px;border-radius:6px;background:
+          radial-gradient(circle at 73% 32%,white 1px,transparent 1.4px),
+          radial-gradient(circle at 73% 68%,white 1px,transparent 1.4px),
+          linear-gradient(white,white) 30% 30% / 7px 2px no-repeat,
+          linear-gradient(white,white) 30% 70% / 7px 2px no-repeat,
+          var(--ssh-accent);
+      }
+      .dsh-ssh-chip::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+      .dsh-ssh-sub{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px}
       .dsh-ssh-btn{appearance:none;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);border-radius:8px;padding:6px 10px;font:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px}
       .dsh-ssh-btn:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2)}
       .dsh-ssh-btn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
@@ -653,15 +747,14 @@ window.__ModuleLoader__.load({
       .dsh-ssh-empty{border:1px dashed var(--dsw-alias-border-l2);border-radius:10px;padding:16px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-1)}
       .dsh-ssh-empty strong{display:block;color:var(--dsw-alias-label-primary);margin-bottom:4px}
       .dsh-ssh-note{font-size:11px;color:var(--dsw-alias-label-secondary)}
-      .dsh-ssh-card{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);padding:10px;display:flex;flex-direction:column;gap:8px}
-      .dsh-ssh-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
-      .dsh-ssh-name{font-weight:650;font-size:22px;line-height:1.25;word-break:break-word;text-align:left}
+      .dsh-ssh-card{display:flex;flex-direction:column;position:relative;gap:10px;padding:12px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}
+      .dsh-ssh-card-top{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:6px}
+      .dsh-ssh-name{font-weight:650;font-size:15px;line-height:1.45;overflow-wrap:anywhere;text-align:start}
       .dsh-ssh-target{color:var(--dsw-alias-label-secondary);font-size:13px;line-height:1.35;word-break:break-all;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.01em;font-variant-numeric:tabular-nums}
-      .dsh-ssh-chip{display:inline-flex;align-items:center;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;padding:1px 7px;font-size:10.5px;color:var(--dsw-alias-label-secondary);margin-right:4px;margin-top:4px}
+      .dsh-ssh-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--dsw-alias-border-l1);border-radius:20px;padding:3px 8px;font-size:11px;color:var(--dsw-alias-label-secondary);background:color-mix(in srgb,currentColor 7%,transparent)}
       .dsh-ssh-chip-ok{color:var(--dsw-alias-state-success-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 40%,transparent)}
       .dsh-ssh-chip-warn{color:var(--dsw-alias-state-warn-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 40%,transparent)}
-      .dsh-ssh-target-row{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:100%;margin-top:5px;padding:3px 8px 3px 6px;border:1px solid var(--dsw-alias-border-l1);border-radius:7px;background:var(--dsw-alias-bg-layer-1);transition:border-color .12s,background .12s}
-      .dsh-ssh-target-row:hover{border-color:var(--dsw-alias-border-l2,var(--dsw-alias-border-l1));background:var(--dsw-alias-bg-layer-2)}
+      .dsh-ssh-target-row{display:inline-flex;align-items:center;gap:4px;box-sizing:border-box;min-width:0;max-width:100%;margin-top:4px}
       .dsh-ssh-eye-inline{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;min-height:0;border:none;background:none;box-shadow:none;color:var(--dsw-alias-label-secondary);cursor:pointer;opacity:.85;transition:opacity .12s,color .12s}
       .dsh-ssh-eye-inline:hover{opacity:1;color:var(--dsw-alias-label-primary)}
       .dsh-ssh-eye-inline:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
@@ -696,11 +789,13 @@ window.__ModuleLoader__.load({
       /* 卡片内就地展开的文件浏览区块 */
       .dsh-fs-section{display:flex;flex-direction:column;gap:8px;min-width:0}
       .dsh-fs-section-head{display:flex;align-items:flex-start;gap:8px;justify-content:space-between;min-width:0}
+      .dsh-fs-section-head>div{min-width:0}
+      .dsh-fs-section-head>button{flex:none}
       .dsh-fs-section-title{margin:0;font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary)}
       .dsh-fs-section-sub{margin:2px 0 0;font-size:10.5px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .dsh-fs-pathbar{display:flex;align-items:center;gap:6px}
       .dsh-fs-path{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1);border-radius:7px;padding:5px 8px;font-size:11.5px;color:var(--dsw-alias-label-primary)}
-      .dsh-fs-toolbar{display:flex;gap:6px;align-items:center}
+      .dsh-fs-toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
       .dsh-fs-filter{flex:1 1 auto;min-width:0;border:1px solid var(--dsw-alias-border-l1);border-radius:7px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);padding:5px 8px;font:inherit;font-size:12px;min-height:28px}
       .dsh-fs-sort{border:1px solid var(--dsw-alias-border-l1);border-radius:7px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);padding:5px 6px;font:inherit;font-size:12px;min-height:28px}
       .dsh-fs-table{display:flex;flex-direction:column;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;overflow:hidden;background:var(--dsw-alias-bg-layer-1)}
@@ -725,12 +820,10 @@ window.__ModuleLoader__.load({
       .dsh-fs-preview-name{font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto}
       .dsh-fs-preview-meta{font-size:10.5px;color:var(--dsw-alias-label-secondary);flex:0 0 auto;font-variant-numeric:tabular-nums}
       .dsh-fs-preview-note{padding:4px 9px;font-size:10.5px;color:var(--dsw-alias-state-warn-primary);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 8%,transparent)}
-      .dsh-fs-preview-body{margin:0;padding:9px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;line-height:1.5;white-space:pre;overflow:auto;max-height:44vh;color:var(--dsw-alias-label-primary);tab-size:4}
+      .dsh-fs-preview-body{margin:0;padding:9px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;line-height:1.65;white-space:pre;overflow:auto;max-height:44vh;color:var(--dsw-alias-label-primary);tab-size:4}
       .dsh-fs-preview-image{display:flex;align-items:center;justify-content:center;padding:10px;overflow:auto;max-height:44vh;background:var(--dsw-alias-bg-base)}
       .dsh-fs-preview-image img{max-width:100%;max-height:40vh;object-fit:contain;border-radius:4px}
       .dsh-fs-loading{padding:14px;text-align:center;font-size:12px;color:var(--dsw-alias-label-secondary)}
-      @container (max-width:380px){.dsh-fs-row{grid-template-columns:minmax(0,1fr) 56px 60px}}
-      @container (max-width:380px){.dsh-fs-time,.dsh-fs-row-head span:nth-child(3){display:none}}
       .dsh-ssh-field{display:flex;flex-direction:column;gap:4px;min-width:0}
       .dsh-ssh-field label,.dsh-ssh-legend{font-size:11.5px;color:var(--dsw-alias-label-secondary);font-weight:600}
       .dsh-ssh-field input,.dsh-ssh-field select{box-sizing:border-box;width:100%;border:1px solid var(--dsw-alias-border-l1);border-radius:7px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);padding:6px 8px;font:inherit;font-size:12px;min-height:30px}
@@ -752,20 +845,13 @@ window.__ModuleLoader__.load({
       .dsh-ssh-header-btn:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
       .dsh-ssh-header-btn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
       .dsh-ssh-header-btn svg{flex:0 0 auto;display:block}
-      .dsh-ssh-head{padding:12px 0 14px;border-bottom:1px solid var(--dsw-alias-border-l1);align-items:center;flex-wrap:wrap}
-      .dsh-ssh-head>div{flex:1 1 160px;min-width:0}
-      .dsh-ssh-title{font-size:20px;letter-spacing:-.02em}
-      .dsh-ssh-card{position:relative;padding:14px;gap:12px;border-radius:14px;border-inline-start:3px solid var(--dsw-alias-border-l2);box-shadow:0 2px 6px rgb(0 0 0 / 5%)}
-      .dsh-ssh-card[data-connected="true"]{border-inline-start-color:var(--dsw-alias-state-success-primary)}
-      .dsh-ssh-name{font-size:17px;font-weight:650;overflow-wrap:anywhere}
-      .dsh-ssh-card-top{flex-wrap:wrap;align-items:center}
+      .dsh-ssh-head>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;flex:1 1 8rem;min-width:0}
+      .dsh-ssh-card[data-connected="true"]{border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 38%,var(--dsw-alias-border-l1))}
       .dsh-ssh-card-top>div{min-width:0;max-width:100%}
-      .dsh-ssh-chip{font-size:11px;padding:3px 8px;margin-top:0}
-      .dsh-ssh-btn{min-height:32px;line-height:1.3}
+      .dsh-ssh-btn{box-sizing:border-box;max-width:100%;min-height:32px;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
       .dsh-ssh-btn[aria-pressed="true"]{color:var(--dsw-alias-brand-primary);border-color:currentColor}
       .dsh-ssh-root summary{cursor:pointer;padding:5px 0;color:var(--dsw-alias-label-secondary)}
       .dsh-ssh-root summary:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
-      .dsh-ssh-utilities{border-bottom:1px solid var(--dsw-alias-border-l1);padding-bottom:6px}
       .dsh-ssh-utilities[open]>summary{margin-bottom:6px}
       .dsh-ssh-tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px}
       .dsh-ssh-tools :is(input,select){min-width:0;width:100%;box-sizing:border-box}
@@ -789,10 +875,10 @@ window.__ModuleLoader__.load({
       .dsh-ssh-section>.dsh-ssh-fs-toggle:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
       .dsh-ssh-root:dir(rtl) .dsh-ssh-section:not([open])>summary::before,
       .dsh-ssh-root:dir(rtl) .dsh-ssh-fs-toggle[aria-expanded="false"]::before{transform:rotate(-45deg)}
-      .dsh-ssh-card-tools{display:flex;flex-wrap:wrap;gap:4px;padding-top:4px}
-      .dsh-ssh-card-tools>.dsh-ssh-btn{flex:1 0 auto;min-height:28px;padding:4px 8px;font-size:12px}
+      .dsh-ssh-card-tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(88px,100%),1fr));gap:3px;padding:3px;background:var(--dsw-alias-bg-base);border-radius:9px}
+      .dsh-ssh-card-tools>.dsh-ssh-btn{min-height:30px;padding:4px 6px;font-size:12px;border-radius:6px}
       .dsh-ssh-card-tools>.dsh-ssh-btn:is([aria-expanded="true"],[aria-pressed="true"]){
-        border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-2);
+        color:var(--ssh-accent);background:var(--dsw-alias-bg-layer-1);border-color:var(--dsw-alias-border-l1);box-shadow:0 1px 3px rgb(0 0 0 / 8%);
       }
       .dsh-ssh-card-content{padding-top:8px;min-width:0}
       .dsh-ssh-snapshot-body{display:grid;gap:12px;min-width:0}
@@ -805,7 +891,7 @@ window.__ModuleLoader__.load({
       .dsh-ssh-compare th,.dsh-ssh-compare td{border-block-start:1px solid var(--dsw-alias-border-l1)}
       .dsh-ssh-version{padding-block:8px;border-block-start:1px solid var(--dsw-alias-border-l1)}
       .dsh-ssh-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px;margin:0}
-      .dsh-ssh-metric{padding:9px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;min-width:0}
+      .dsh-ssh-metric{min-width:0;padding:10px;border-radius:8px;background:var(--dsw-alias-bg-layer-1);font-variant-numeric:tabular-nums}
       .dsh-ssh-metric dd{margin:4px 0 0;font-size:13px;font-weight:620;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
       .dsh-ssh-config label{display:grid;gap:4px}
       .dsh-ssh-tracking input[type="checkbox"]{width:auto;min-height:auto;accent-color:var(--dsw-alias-brand-primary)}
@@ -813,8 +899,68 @@ window.__ModuleLoader__.load({
       .dsh-ssh-diagnostic-list{display:grid;gap:5px}
       .dsh-ssh-diagnostic-list .dsh-fs-preview-body{max-height:12rem;overflow:auto}
       .dsh-ssh-root>*,.dsh-ssh-card>*{min-width:0;flex-shrink:0}
-      @container (max-width:340px){.dsh-ssh-card{padding:10px;gap:8px}.dsh-ssh-card .dsh-ssh-spacer{display:none}.dsh-ssh-actions{row-gap:6px}}
-      @container (max-width:340px){.dsh-ssh-grid2{grid-template-columns:1fr}}
+      .dsh-ssh-topbar{position:sticky;inset-block-start:-12px;z-index:2;display:grid;gap:10px;padding:10px 0 12px;background:var(--dsw-alias-bg-base);border-block-end:1px solid var(--dsw-alias-border-l1)}
+      .dsh-ssh-host-list{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+      .dsh-ssh-action-bar{padding:8px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1)}
+      .dsh-ssh-connect-actions .dsh-ssh-btn-primary{flex:1 1 7rem;font-weight:650}
+      .dsh-ssh-topbar .dsh-ssh-tools{grid-template-columns:minmax(0,1fr) minmax(6rem,32%)}
+      .dsh-ssh-topbar input:only-child{grid-column:1/-1}
+      .dsh-ssh-topbar .dsh-ssh-tools :is(input,select){min-height:34px;background:var(--dsw-alias-bg-layer-1);font-size:13px}
+      .dsh-ssh-name input{margin:0 7px 0 0;vertical-align:middle}
+      .dsh-ssh-card-top>div:first-child{flex:1 1 9rem}
+      .dsh-ssh-card>.dsh-ssh-section:has(>.dsh-ssh-card-tools){border:0}
+      .dsh-ssh-utilities:not([open]){background:transparent;padding:3px 8px;border-color:transparent}
+      .dsh-ssh-utilities:not([open]):hover,.dsh-fs-row:not(.dsh-fs-row-head):is(:hover,:focus-within){background:var(--ssh-tint)}
+      .dsh-fs-row.is-dir .dsh-fs-label{font-weight:600}
+      .dsh-fs-preview-body mark{background:#ffdf80;color:#382902;border-radius:2px}
+      @media (max-height:480px){.dsh-ssh-topbar{position:static}}
+      @container (max-width:275px){
+        .dsh-ssh-topbar .dsh-ssh-tools{grid-template-columns:1fr}
+        .dsh-ssh-topbar{position:static}
+      }
+      .dsh-ssh-project-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 0;border-block-start:1px solid var(--dsw-alias-border-l1)}
+      .dsh-ssh-project-row>span{flex:1 1 100%;font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+      .dsh-ssh-utilities,.dsh-ssh-form,.dsh-ssh-snapshot-body,.dsh-fs-transfer{padding:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1)}
+      .dsh-ssh-snapshot-body,.dsh-fs-transfer{background:var(--dsw-alias-bg-base)}
+      .dsh-ssh-utilities[open]{display:grid;gap:8px;overflow-wrap:anywhere}
+      .dsh-ssh-utilities>label{display:flex;align-items:flex-start;gap:5px}
+      .dsh-ssh-root :is(input[type=checkbox],progress){accent-color:var(--dsw-alias-brand-primary)}
+      .dsh-ssh-banner{flex-wrap:wrap}
+      .dsh-ssh-banner>span{flex:1 1 10rem;min-width:0;overflow-wrap:anywhere}
+      .dsh-fs-filter{box-sizing:border-box;flex:1 1 9rem}
+      .dsh-fs-toggle-filter{display:inline-flex;align-items:center;gap:4px;min-height:32px;cursor:pointer}
+      .dsh-fs-toolbar :is(input,select):focus-visible,.dsh-fs-dl:focus-visible,.dsh-ssh-eye:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+      .dsh-fs-dl{min-width:26px;min-height:26px}
+      .dsh-fs-transfer{min-width:0}
+      .dsh-fs-transfer summary{font-weight:650}
+      .dsh-ssh-card .dsh-fs-transfer ul{list-style:none;padding:0;margin:0}
+      .dsh-fs-transfer li{display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:6px 0;border-block-start:1px solid var(--dsw-alias-border-l1)}
+      .dsh-fs-transfer-name{flex:1 1 7rem;min-width:0;overflow-wrap:anywhere}
+      .dsh-fs-transfer-status{font-size:11px;color:var(--dsw-alias-label-secondary)}
+      .dsh-fs-transfer-status[data-result="Failed"]{color:var(--dsw-alias-state-error-primary)}
+      .dsh-fs-transfer-status[data-result="Ok"]{color:var(--dsw-alias-state-success-primary)}
+      .dsh-fs-upload-progress{display:grid;gap:4px;margin:6px 0}
+      .dsh-fs-upload-progress progress{width:100%}
+      .dsh-fs-find{padding:7px;border-block-end:1px solid var(--dsw-alias-border-l1)}
+      .dsh-ssh-health-warning{background:color-mix(in srgb,currentColor 7%,transparent);border-radius:4px;margin:0;padding:7px 9px;border-inline-start:2px solid currentColor;color:var(--dsw-alias-state-warn-primary);overflow-wrap:anywhere}
+      .dsh-ssh-probe-results{display:grid;grid-template-columns:1fr auto;gap:4px 10px;margin:0}
+      .dsh-ssh-probe-results dd{margin:0;font-weight:600}
+      .dsh-ssh-project-row>button{justify-content:flex-start;text-align:start;overflow-wrap:anywhere}
+      @container (max-width:420px){
+        .dsh-fs-row:not(.dsh-fs-row-head){grid-template-columns:max-content minmax(0,1fr) max-content;gap:2px 9px;padding-block:7px}
+        .dsh-fs-row-head{display:none}
+        .dsh-fs-name{grid-column:1/-1}
+        .dsh-fs-time{white-space:normal;overflow-wrap:anywhere}
+        .dsh-fs-preview-head{flex-wrap:wrap}
+        .dsh-fs-preview-name{flex-basis:60%}
+      }
+      @container (max-width:340px){
+        .dsh-ssh-card{padding:10px;gap:8px}
+        .dsh-ssh-card .dsh-ssh-spacer{display:none}
+        .dsh-ssh-actions{row-gap:6px}
+        .dsh-ssh-grid2{grid-template-columns:1fr}
+        .dsh-ssh-connect-actions>.dsh-ssh-btn-primary,.dsh-fs-filter{flex-basis:100%}
+      }
     `
 
     class ApiError extends Error {
@@ -861,7 +1007,7 @@ window.__ModuleLoader__.load({
         request.responseType = 'json'
         request.timeout = 180_000
         request.setRequestHeader('content-type', 'application/octet-stream')
-        request.setRequestHeader('x-dsh-ssh-upload', encodeURIComponent(JSON.stringify({ ...meta, lang: apiLang })))
+        request.setRequestHeader('x-dsh-ssh-upload', encodeURIComponent(JSON.stringify({ ...meta, size: file.size, lang: apiLang })))
         request.upload.onprogress = event => {
           if (event.lengthComputable && event.total > 0) onProgress(Math.round(event.loaded / event.total * 100))
         }
@@ -869,7 +1015,8 @@ window.__ModuleLoader__.load({
         request.onload = () => {
           const data = request.response
           if (request.status === 200 && data?.ok === true) resolve(data)
-          else reject(new ApiError(data?.message ?? `HTTP ${request.status}`, data))
+          else reject(new ApiError(data?.message ?? `HTTP ${request.status}`, request.status < 500 && typeof data?.code === 'string'
+            ? data : { code: 'upload-interrupted' }))
         }
         request.onerror = request.ontimeout = () => reject(new ApiError('SFTP', { code: 'upload-interrupted' }))
         request.send(file)
@@ -992,6 +1139,28 @@ window.__ModuleLoader__.load({
       return api('list-keys', { dir })
     }
 
+    const CONNECTION_REPORT_CODES = new Set([
+      'already-connected', 'auth-failed', 'binding-mismatch', 'connect-busy', 'connect-failed', 'connect-timeout',
+      'connection-changed', 'connection-refused', 'credential-missing', 'dns-failed', 'forbidden',
+      'host-key-algorithm', 'host-key-changed', 'host-key-failed', 'host-key-unknown', 'invalid-binding',
+      'invalid-host-id', 'invalid-proxy-jump', 'invalid-session', 'invalid-username', 'key-path-invalid',
+      'key-path-missing', 'network-unreachable', 'passphrase-required', 'password-required', 'ssh-exited', 'ssh-failed',
+    ])
+
+    function connectionReport(diagnosis, serverVersion, localOpenSsh) {
+      const version = value => typeof value === 'string' && /^\d+\.\d+\.\d+(?:-(?:rc|beta|alpha)(?:\.\d+)?)?$/u.test(value) ? value : null
+      const sshVersion = value => typeof value === 'string' && /^OpenSSH(?:_for_Windows)?_\d+\.\d+(?:p\d+)?,?$/u.test(value)
+        ? value.replace(/,$/u, '') : null
+      return JSON.stringify({
+        panelVersion: CLIENT_VERSION,
+        backendVersion: version(serverVersion),
+        openSsh: sshVersion(diagnosis.openSsh) ?? sshVersion(localOpenSsh),
+        phase: 'ssh-connect',
+        code: CONNECTION_REPORT_CODES.has(diagnosis.code) ? diagnosis.code : 'request-failed',
+        durationMs: diagnosis.durationMs,
+      }, null, 2)
+    }
+
     /**
      * 把文本写入系统剪贴板。
      * 优先用异步 Clipboard API；不可用时回退到隐藏 textarea + execCommand。
@@ -1037,7 +1206,15 @@ window.__ModuleLoader__.load({
         if (raw === null) return []
         const parsed = JSON.parse(raw)
         if (!Array.isArray(parsed)) return []
-        return parsed.filter(item => item && typeof item.id === 'string' && typeof item.name === 'string').slice(0, MAX_PROFILES)
+        const profiles = []
+        for (const item of parsed) {
+          if (typeof item?.id !== 'string') continue
+          const settings = backupProfile(item)
+          if (!settings) continue
+          profiles.push({ ...item, ...settings, keyPath: typeof item.keyPath === 'string' ? item.keyPath : '' })
+          if (profiles.length === MAX_PROFILES) break
+        }
+        return profiles
       } catch {
         return []
       }
@@ -1125,16 +1302,90 @@ window.__ModuleLoader__.load({
       catch { return [] }
     }
 
+    function recentFileKey(binding) {
+      return 'dsh.ssh-servers.recent-files.v1:' + binding
+    }
+
+    function readRecentFiles(binding) {
+      try {
+        const rows = JSON.parse(localStorage.getItem(recentFileKey(binding)))
+        return Array.isArray(rows) ? rows.filter(row => ['dir', 'file'].includes(row?.kind)
+          && typeof row.path === 'string' && row.path.startsWith('/') && row.path.length <= 4096
+          && !/[\0\r\n]/u.test(row.path)).slice(0, 8) : []
+      } catch { return [] }
+    }
+
+    function PreviewText({ value, t }) {
+      const [query, setQuery] = React.useState('')
+      const [selected, setSelected] = React.useState(0)
+      const marker = React.useRef(null)
+      const matches = React.useMemo(() => {
+        if (!query) return []
+        const positions = []
+        let start = 0
+        while (start < value.length) {
+          const index = value.indexOf(query, start)
+          if (index === -1) break
+          positions.push(index)
+          start = index + query.length
+        }
+        return positions
+      }, [query, value])
+      const current = matches.length ? selected % matches.length : -1
+      const offset = matches[current] ?? -1
+      const line = offset < 0 ? 0 : value.slice(0, offset).split('\n').length
+      React.useEffect(() => { marker.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) }, [offset, query])
+      return h(React.Fragment, null,
+        h('div', { className: 'dsh-fs-find dsh-ssh-actions' },
+          h('input', { type: 'search', className: 'dsh-fs-filter', value: query, maxLength: 200,
+            placeholder: t('previewFind'), 'aria-label': t('previewFind'),
+            onChange: event => { setQuery(event.target.value); setSelected(0) },
+            onKeyDown: event => {
+              if (event.key !== 'Enter' || !matches.length) return
+              event.preventDefault()
+              setSelected(index => (index + matches.length + (event.shiftKey ? -1 : 1)) % matches.length)
+            },
+          }),
+          ...[-1, 1].map(step => h('button', { key: step, type: 'button', className: 'dsh-ssh-btn',
+            disabled: !matches.length, 'aria-label': t(step < 0 ? 'previewPrev' : 'previewNext'),
+            onClick: () => setSelected(index => (index + matches.length + step) % matches.length),
+          }, step < 0 ? '↑' : '↓')),
+          query ? h('span', { className: 'dsh-ssh-note', role: 'status' },
+            matches.length ? t('previewPosition').replace('{current}', current + 1).replace('{total}', matches.length).replace('{line}', line)
+              : t('noFileMatches')) : null,
+        ),
+        h('pre', { className: 'dsh-fs-preview-body' }, offset < 0 ? value : [
+          value.slice(0, offset),
+          h('mark', { ref: marker, key: 'match' }, value.slice(offset, offset + query.length)),
+          value.slice(offset + query.length),
+        ]),
+      )
+    }
+
+    const HOST_NAME = /^[A-Za-z0-9._:[][A-Za-z0-9._:[\]-]{0,252}$/u
+    const USER_NAME = /^[A-Za-z0-9._][A-Za-z0-9._-]{0,63}$/u
+
     function backupProfile(item) {
       if (!item || typeof item.name !== 'string' || typeof item.host !== 'string' || typeof item.username !== 'string') return null
       const name = item.name.trim().slice(0, 40)
       const host = item.host.trim()
       const username = item.username.trim()
       const port = Number(item.port)
-      if (!name || !/^[A-Za-z0-9._:[][A-Za-z0-9._:[\]-]{0,252}$/u.test(host)
-        || !/^[A-Za-z0-9._][A-Za-z0-9._-]{0,63}$/u.test(username) || !Number.isInteger(port) || port < 1 || port > 65535
+      if (!name || !HOST_NAME.test(host)
+        || !USER_NAME.test(username) || !Number.isInteger(port) || port < 1 || port > 65535
         || !['password', 'key'].includes(item.authMode)) return null
+      let proxyJump
+      if (item.proxyJump !== undefined) {
+        const jump = item.proxyJump
+        if (!jump || typeof jump.host !== 'string' || !HOST_NAME.test(jump.host)
+          || typeof jump.username !== 'string' || !USER_NAME.test(jump.username)
+          || !Number.isInteger(jump.port) || jump.port < 1 || jump.port > 65535
+          || typeof jump.keyPath !== 'string' || jump.keyPath.length > 1024 || /["%$\x00-\x1f\x7f]/u.test(jump.keyPath)
+          || !['strict', 'accept-new'].includes(jump.hostKeyPolicy)) return null
+        proxyJump = { host: jump.host, port: jump.port, username: jump.username, keyPath: jump.keyPath, hostKeyPolicy: jump.hostKeyPolicy }
+      }
       return { name, host, port, username, authMode: item.authMode,
+        ...(proxyJump ? { proxyJump } : {}),
         hostKeyPolicy: item.hostKeyPolicy === 'strict' ? 'strict' : 'accept-new',
         addressMode: ['ipv4', 'ipv6'].includes(item.addressMode) ? item.addressMode : 'both',
         group: typeof item.group === 'string' ? item.group.slice(0, 30) : '',
@@ -1147,11 +1398,12 @@ window.__ModuleLoader__.load({
         port: Number(profile.port),
         username: profile.username,
         authMode: profile.authMode,
+        ...(profile.proxyJump ? { proxyJump: profile.proxyJump } : {}),
       }
     }
 
     function profileKey(profiles) {
-      return profiles.map(p => `${p.id}|${p.host}|${p.port}|${p.username}|${p.authMode}`).join(';')
+      return profiles.map(p => `${p.id}|${p.host}|${p.port}|${p.username}|${p.authMode}${p.proxyJump ? '|' + encodeURIComponent(JSON.stringify(p.proxyJump)) : ''}`).join(';')
     }
 
     function formatError(error) {
@@ -1252,10 +1504,62 @@ For destructive operations (deleting files, changing system config, reboot/shutd
       }
       // IPv6: 只保留前两组
       if (raw.includes(':')) {
-        const parts = raw.split(':').filter((x) => x !== '')
+        const parts = raw.replace(/^\[|\]$/gu, '').split(':').filter(x => /^[0-9a-f]{1,4}$/iu.test(x))
+        if (!parts.length) return '****'
         return parts.length > 1 ? `${parts[0]}:${parts[1]}:****` : `${parts[0]}::****`
       }
       return raw
+    }
+
+    // Each chart column keeps its first, last, lowest and highest point.
+    function trendPoints(samples, key, max) {
+      const start = samples[0].at
+      const duration = Math.max(1, samples.at(-1).at - start)
+      const points = []
+      let bucket
+      let previousTime
+      function flush() {
+        if (!bucket) return
+        const indices = [...new Set([bucket.first, bucket.min, bucket.max, bucket.last])].sort((a, b) => a - b)
+        for (const index of indices) {
+          const sample = samples[index]
+          points.push({
+            x: 3 + (sample.at - start) / duration * 294,
+            y: 35 - Math.min(1, Math.max(0, sample[key] / max)) * 32,
+            move: index === bucket.first && bucket.move,
+          })
+        }
+        bucket = undefined
+      }
+      for (let i = 0; i < samples.length; i++) {
+        const sample = samples[i]
+        if (!Number.isFinite(sample[key])) {
+          flush()
+          previousTime = undefined
+          continue
+        }
+        const move = previousTime === undefined || sample.at - previousTime > 2 * (sample.intervalMs ?? 300_000)
+        const column = Math.floor((sample.at - start) / duration * 294)
+        if (move || column !== bucket?.column) {
+          flush()
+          bucket = { first: i, min: i, max: i, last: i, column, move }
+        } else {
+          bucket.last = i
+          if (sample[key] < samples[bucket.min][key]) bucket.min = i
+          if (sample[key] > samples[bucket.max][key]) bucket.max = i
+        }
+        previousTime = sample.at
+      }
+      flush()
+      return points
+    }
+
+    function maskIpText(value) {
+      return String(value ?? '').replace(/[\da-f:.]+(?:%[\w.-]+)?/giu, token => {
+        const address = token.split('%')[0]
+        if (address.includes('::') || (address.match(/:/gu)?.length ?? 0) >= 7) return maskAddress(address)
+        return token.replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/gu, maskAddress)
+      })
     }
 
     /** 把字节数格式化成易读字符串。 */
@@ -1302,7 +1606,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
     return {
       inject: ['slots', 'locale', 'sessions', 'conversation', 'uiWorkspace', 'sidebarRight', 'sidebarRightTabs', 'layout'],
       // 纯函数出口：仅供单元测试加载真实实现，宿主加载器只读 inject/apply。
-      __test__: { humanSize, formatTime, fileKindLabel, maskAddress, rememberDockWidth },
+      __test__: { humanSize, formatTime, fileKindLabel, maskAddress, rememberDockWidth, trendPoints },
       apply(ctx) {
         const t = ctx.locale.bind(NS)
         // 面板随聊天重新挂载时，即使 localStorage 不可用，也能找回这一轮连接的聊天。
@@ -1360,16 +1664,23 @@ For destructive operations (deleting files, changing system config, reboot/shutd
 
         function HeaderButton({ sessionId } = {}) {
           const context = chatContext(sessionId)
-          const caption = context?.projectPath ? context.name + ' · ' + context.projectPath : 'SSH'
+          const [showIp, setShowIp] = React.useState(false)
+          const title = context?.projectPath ? context.name + ' · ' + context.projectPath : 'SSH'
+          const maskedTitle = maskIpText(title)
+          const caption = showIp ? title : maskedTitle
           const label = text(t, 'openPanel', '打开 SSH 服务')
           // 样式由 apply() 一次性注入到 <head>，组件内不再重复插入 <style>
-          return h('button', {
+          return h(React.Fragment, null, h('button', {
             type: 'button', className: 'dsh-ssh-header-btn', title: label, 'aria-label': label,
             onClick: openPanel,
           },
             h(SshIcon, { size: 16 }),
             h('span', { className: 'dsh-ssh-header-text', title: caption, style: { maxWidth: 'min(42vw, 320px)', overflow: 'hidden', textOverflow: 'ellipsis' } }, caption),
-          )
+          ), title === maskedTitle ? null : h('button', {
+            type: 'button', className: 'dsh-ssh-eye dsh-ssh-eye-inline',
+            title: text(t, showIp ? 'hideIp' : 'showIp', showIp ? '隐藏完整 IP' : '显示完整 IP'),
+            'aria-pressed': showIp, onClick: () => setShowIp(previous => !previous),
+          }, h(showIp ? EyeOpenIcon : EyeOffIcon)))
         }
 
     /**
@@ -1381,7 +1692,8 @@ For destructive operations (deleting files, changing system config, reboot/shutd
      * 触发「切眼睛图标就跳回根目录」的回归。
      */
     function FileBrowserSection(props) {
-      const { hostId, hostName, hostUser, hostAddr, canUpload, bindingKey, onActivity, tt: sectionT } = props
+      const { hostId, hostName, hostUser, hostAddr, canUpload, bindingKey, onActivity, tt: sectionT, revealAddress } = props
+      const displayError = value => revealAddress ? value : maskIpText(value)
       const directoryKey = `dsh.ssh-servers.last-directory.v1:${bindingKey ?? hostId}`
       const recoveryKey = `dsh.ssh-servers.pending-upload.v1:${bindingKey ?? hostId}`
       const tt = sectionT ?? ((k, d) => d ?? k)
@@ -1402,12 +1714,16 @@ For destructive operations (deleting files, changing system config, reboot/shutd
       const [error, setError] = React.useState('')
       const [notice, setNotice] = React.useState('')
       const [filter, setFilter] = React.useState('')
+      const [dirsOnly, setDirsOnly] = React.useState(false)
       const [previewFile, setPreviewFile] = React.useState(null)
+      const [findPreview, setFindPreview] = React.useState(false)
       const [comparison, setComparison] = React.useState(null)
       const [comparePath, setComparePath] = React.useState('')
       const compareInput = React.useRef(null)
       const [queuedUploads, setQueuedUploads] = React.useState([])
       const [finishedUploads, setFinishedUploads] = React.useState([])
+      const [downloads, setDownloads] = React.useState([])
+      const [paused, setPaused] = React.useState(false)
       const [selectedUpload, setSelectedUpload] = React.useState(null)
       const [uploadProgress, setUploadProgress] = React.useState(null)
       const [verifyingUpload, setVerifyingUpload] = React.useState(false)
@@ -1420,6 +1736,9 @@ For destructive operations (deleting files, changing system config, reboot/shutd
       })
       const fileInput = React.useRef(null)
       const uploading = React.useRef(false)
+      const autoUpload = React.useRef(false)
+      const activeDownload = React.useRef(null)
+      const transferId = React.useRef(0)
       const uploadCheckSeq = React.useRef(0)
       // 预览请求序号：防止先发后到的响应覆盖当前选择
       const previewSeq = React.useRef(0)
@@ -1434,6 +1753,20 @@ For destructive operations (deleting files, changing system config, reboot/shutd
         alive.current = true
         return () => { alive.current = false }
       }, [])
+
+      const rememberFile = (kind, path) => {
+        if (!bindingKey || typeof path !== 'string') return
+        const rows = readRecentFiles(bindingKey)
+        if (rows[0]?.kind === kind && rows[0]?.path === path) return
+        try {
+          localStorage.setItem(recentFileKey(bindingKey), JSON.stringify([
+            { kind, path }, ...rows.filter(row => row.kind !== kind || row.path !== path),
+          ].slice(0, 8)))
+          props.onRecentChange?.()
+        } catch { /* 历史记录仅作快捷入口。 */ }
+      }
+      const rememberFileRef = React.useRef(rememberFile)
+      rememberFileRef.current = rememberFile
 
       // 连接状态由 HostsPanel 的心跳统一提供。
       // 换主机时回到根目录并清掉上一台的预览与筛选。
@@ -1463,6 +1796,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           if (!alive.current || mine !== listSeq.current) return
           setPath(data.path)
           setLoadedPath(data.path)
+          rememberFileRef.current('dir', data.path)
           try { localStorage.setItem(directoryKey, data.path) } catch { /* 本地存储不可用。 */ }
           setParent(data.parent ?? null)
           setHasMore(data.hasMore === true)
@@ -1488,6 +1822,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           if (alive.current && mine === uploadCheckSeq.current) setSelectedUpload({ ...item, checking: false, remote })
         } catch (reason) {
           if (!alive.current || mine !== uploadCheckSeq.current) return
+          autoUpload.current = false
           setSelectedUpload({ ...item, checking: false, remote: null })
           setError(formatError(reason))
         }
@@ -1495,6 +1830,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
 
       const nextUpload = () => {
         const [next, ...rest] = queuedUploads
+        if (!next) autoUpload.current = false
         setQueuedUploads(rest)
         setSelectedUpload(null)
         if (next) void checkUpload(next)
@@ -1506,18 +1842,36 @@ For destructive operations (deleting files, changing system config, reboot/shutd
         setSelectedUpload(null)
         setError('')
         setNotice('')
-        if (files.length > 20 || Array.from(files).some(file => file.size > 32 * 1024 * 1024)) {
+        const failed = finishedUploads.filter(row => row.file)
+        if (files.length + failed.length > 20 || Array.from(files).some(file => file.size > 32 * 1024 * 1024)) {
           setError(text(tt, 'uploadQueueLimit', zh.uploadQueueLimit))
           return
         }
-        const [first, ...rest] = Array.from(files, file => ({ file, name: file.name, directory: path }))
+        const [first, ...rest] = Array.from(files, file => ({ id: ++transferId.current, file, name: file.name, directory: path }))
         setQueuedUploads(rest)
-        setFinishedUploads([])
+        setFinishedUploads(failed)
+        void checkUpload(first)
+      }
+
+      const settleUpload = (item, result, keepFile = false) => {
+        const { id, name, directory } = item
+        setFinishedUploads(rows => [...rows.filter(row => row.id !== id),
+          { id, name, directory, result, ...(keepFile && item.file ? { file: item.file } : {}) }])
+      }
+
+      const retryUploads = (items, automatic = false) => {
+        if (!canUpload || uploading.current || selectedUpload !== null || uncertainUpload !== null) return
+        const [first, ...rest] = items
+        if (!first) return
+        const ids = new Set(items.map(item => item.id))
+        setFinishedUploads(rows => rows.filter(row => !ids.has(row.id)))
+        setQueuedUploads(rest)
+        autoUpload.current = automatic
         void checkUpload(first)
       }
 
       const upload = async () => {
-        if (selectedUpload?.remote == null || uploading.current || uncertainUpload !== null) return
+        if (paused || !canUpload || selectedUpload?.remote == null || uploading.current || uncertainUpload !== null) return
         const { file, directory, name, remote } = selectedUpload
         const requestedList = listSeq.current
         uploading.current = true
@@ -1540,9 +1894,9 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           onActivity?.()
           storeUploadResult(recoveryKey, null)
           if (!alive.current) return
-          setFinishedUploads(rows => [...rows, { name, result: 'Ok' }])
+          settleUpload(selectedUpload, 'Ok')
           nextUpload()
-          if (requestedList === listSeq.current) await load(directory)
+          if (directory === loadedPath && requestedList === listSeq.current) await load(directory)
           if (alive.current) setNotice(`${text(tt, 'uploadDone', '写入完成')} ${result.path}`)
         } catch (reason) {
           const code = reason instanceof ApiError ? reason.data?.code : undefined
@@ -1552,14 +1906,15 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           if (!unknown) storeUploadResult(recoveryKey, null)
           if (!alive.current) return
           if (code === 'upload-conflict') {
+            autoUpload.current = false
             await checkUpload(selectedUpload)
+          } else if (unknown) {
+            autoUpload.current = false
+            setUncertainUpload(pending)
           } else {
-            setSelectedUpload({ ...selectedUpload, remote: null, failed: !unknown })
-            if (unknown) {
-              setFinishedUploads(rows => [...rows, { name, result: 'Unknown' }])
-              setUncertainUpload(pending)
-            }
-            else setError(formatError(reason))
+            settleUpload(selectedUpload, 'Failed', true)
+            nextUpload()
+            setError(formatError(reason))
           }
         } finally {
           uploading.current = false
@@ -1568,6 +1923,11 @@ For destructive operations (deleting files, changing system config, reboot/shutd
       }
 
       React.useEffect(() => {
+        if (autoUpload.current && selectedUpload?.remote?.exists === false && uploadProgress === null && uncertainUpload === null) void upload()
+      }, [selectedUpload, uploadProgress, uncertainUpload, canUpload, paused])
+
+      React.useEffect(() => {
+        if (props.recentTarget) return
         let directory = '/'
         try { directory = localStorage.getItem(directoryKey) || '/' } catch { /* 本地存储不可用。 */ }
         let cancelled = false
@@ -1589,16 +1949,17 @@ For destructive operations (deleting files, changing system config, reboot/shutd
       }
 
       /** 点击文件：在面板内预览内容。 */
-      const openPreview = async (entry) => {
+      const openPreview = async (entry, full = path === '/' ? `/${entry.name}` : `${path}/${entry.name}`) => {
         if (hostId === undefined) return
-        const full = path === '/' ? `/${entry.name}` : `${path}/${entry.name}`
         const mine = ++previewSeq.current
+        setFindPreview(false)
         setComparison(null)
         setComparePath('')
         setPreviewFile({ loading: true, name: entry.name, path: full, size: entry.size })
         try {
           const data = await api('fs-preview', { hostId, path: full })
           if (!alive.current || mine !== previewSeq.current) return
+          rememberFile('file', data.path ?? full)
           setPreviewFile({
             loading: false,
             name: data.name,
@@ -1619,6 +1980,17 @@ For destructive operations (deleting files, changing system config, reboot/shutd
         }
       }
 
+      React.useEffect(() => {
+        const target = props.recentTarget
+        if (!target) return
+        props.onRecentHandled?.(target)
+        const slash = target.path.lastIndexOf('/')
+        if (target.kind === 'dir') void load(target.path)
+        else void load(target.path.slice(0, slash) || '/').then(result => {
+          if (result === true && alive.current) void openPreview({ name: target.path.slice(slash + 1) }, target.path)
+        })
+      }, [props.recentTarget])
+
       const compare = async (readText) => {
         const mine = ++previewSeq.current
         setComparison({ busy: true })
@@ -1633,8 +2005,24 @@ For destructive operations (deleting files, changing system config, reboot/shutd
         }
       }
 
-      const download = async (entry, full = path === '/' ? `/${entry.name}` : `${path}/${entry.name}`) => {
-        if (hostId === undefined) return
+      const download = (entry, full = path === '/' ? `/${entry.name}` : `${path}/${entry.name}`) => {
+        const pending = downloads.filter(row => row.result !== 'Ok')
+        if (pending.some(row => row.path === full)) return
+        if (pending.length >= 20) {
+          setError(text(tt, 'downloadQueueLimit', zh.downloadQueueLimit))
+          return
+        }
+        const job = { id: ++transferId.current, name: entry.name, path: full, result: 'Waiting' }
+        setDownloads(rows => {
+          const current = rows.filter(row => row.result !== 'Ok')
+          if (current.length >= 20 || current.some(row => row.path === full)) return rows
+          return [...rows.filter(row => row.result === 'Ok').slice(-19), ...current, job]
+        })
+      }
+
+      const updateDownload = (id, result) => setDownloads(rows => rows.map(row => row.id === id ? { ...row, result } : row))
+
+      const runDownload = async (entry, controller) => {
         setError('')
         setNotice('')
         try {
@@ -1643,7 +2031,8 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ hostId, path: full, lang: apiLang }),
+            body: JSON.stringify({ hostId, path: entry.path, lang: apiLang }),
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]),
           })
           const isJsonError = (response.headers.get('content-type') ?? '').includes('application/json')
           if (!response.ok || isJsonError) {
@@ -1657,6 +2046,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             try { filename = decodeURIComponent(encodedName) } catch { /* 保留原名 */ }
           }
           const blob = await response.blob()
+          if (controller.signal.aborted || !alive.current) return
           const url = URL.createObjectURL(blob)
           const a = document.createElement('a')
           a.href = url
@@ -1667,19 +2057,33 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           setTimeout(() => URL.revokeObjectURL(url), 5000)
           recordActivity(hostId, 'Download', 'Ok')
           onActivity?.()
-          if (!alive.current) return
+          updateDownload(entry.id, 'Ok')
           setNotice(text(tt, 'fsDownloaded', '已下载 {name}（{size}）')
             .replace('{name}', filename)
             .replace('{size}', humanSize(blob.size)))
         } catch (reason) {
+          if (controller.signal.aborted || !alive.current) return
           recordActivity(hostId, 'Download', 'Failed')
           onActivity?.()
-          if (!alive.current) return
+          updateDownload(entry.id, 'Failed')
           setError(reason instanceof ApiError ? reason.message : String(reason))
+        } finally {
+          if (activeDownload.current === controller) activeDownload.current = null
         }
       }
 
-      const finishUploadCheck = () => {
+      React.useEffect(() => {
+        const next = downloads.find(row => row.result === 'Waiting')
+        if (paused || !next || activeDownload.current || hostId === undefined) return
+        const controller = new AbortController()
+        activeDownload.current = controller
+        updateDownload(next.id, 'Running')
+        void runDownload(next, controller)
+      }, [downloads, hostId, paused])
+      React.useEffect(() => () => activeDownload.current?.abort(), [])
+
+      const finishUploadCheck = (result = 'Unknown') => {
+        if (selectedUpload) settleUpload(selectedUpload, result, result === 'Failed')
         storeUploadResult(recoveryKey, null)
         setUncertainUpload(null)
         nextUpload()
@@ -1690,7 +2094,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
         try {
           const { directory, name, size, digest } = uncertainUpload
           const result = await api('fs-upload/check', { hostId, directory, name, verify: true,
-            ...(compareContents ? { hashSize: size } : {}) })
+            ...(compareContents ? { hashSize: size } : {}) }, AbortSignal.timeout(20_000))
           if (!alive.current) return
           let key = 'uploadMissing'
           if (result.exists) {
@@ -1702,11 +2106,8 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           }
           setError('')
           setNotice(text(tt, key, zh[key]) + ' ' + name)
-          if (!digest || !['uploadSizeMatches', 'uploadSizeUnknown', 'uploadContentUnavailable'].includes(key)) {
-            const verified = key === 'uploadContentMatches' ? 'Ok' : key === 'uploadMissing' || key === 'uploadContentMismatch' ? 'Failed' : 'Unknown'
-            setFinishedUploads(rows => [...rows.filter(row => row.name !== name || row.result !== 'Unknown'), { name, result: verified }])
-            finishUploadCheck()
-          }
+          if (key === 'uploadContentMatches') finishUploadCheck('Ok')
+          if (['uploadMissing', 'uploadSizeMismatch', 'uploadContentMismatch'].includes(key)) finishUploadCheck('Failed')
         } catch (reason) {
           if (alive.current) setError(formatError(reason))
         } finally {
@@ -1716,7 +2117,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
 
       const sorted = React.useMemo(() => {
         const kw = filter.trim().toLowerCase()
-        let list = entries.filter((e) => kw === '' || String(e.name).toLowerCase().includes(kw))
+        let list = entries.filter(e => (!dirsOnly || e.type === 'dir') && String(e.name).toLowerCase().includes(kw))
         list = [...list].sort((a, b) => {
           // 目录永远在前
           if (a.type === 'dir' && b.type !== 'dir') return -1
@@ -1729,16 +2130,20 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           return sortAsc ? cmp : -cmp
         })
         return list
-      }, [entries, filter, sortBy, sortAsc])
+      }, [entries, filter, dirsOnly, sortBy, sortAsc])
 
       // 未连接时内联区块整体不渲染（HostsPanel 只在已连接时挂载它）
       if (hostId === undefined) return null
 
       return h('div', { className: 'dsh-fs-section' },
+        h('div', { className: 'dsh-ssh-actions' },
+          h('button', { type: 'button', className: 'dsh-ssh-btn', 'aria-pressed': paused,
+            onClick: () => setPaused(value => !value) }, text(tt, paused ? 'queueResume' : 'queuePause', zh[paused ? 'queueResume' : 'queuePause'])),
+        ),
         h('div', { className: 'dsh-fs-section-head' },
           h('div', { style: { minWidth: 0 } },
             h('h3', { className: 'dsh-fs-section-title' }, text(tt, 'fsTitle', '远程文件')),
-            h('p', { className: 'dsh-fs-section-sub' }, `${hostName} · ${hostUser}@${hostAddr}`),
+            h('p', { className: 'dsh-fs-section-sub' }, `${hostName} · ${hostUser}@${hostAddr}`, ' ', props.addressToggle),
           ),
           h('button', {
             type: 'button', className: 'dsh-ssh-btn', disabled: loading,
@@ -1746,10 +2151,10 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           }, loading ? text(tt, 'fsLoading', '加载中…') : text(tt, 'fsRefresh', '刷新')),
         ),
         error !== '' ? h('div', { className: 'dsh-ssh-banner', role: 'alert' },
-          h('span', null, error),
+          h('span', null, displayError(error)),
           h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost', 'aria-label': '关闭错误提示', onClick: () => setError('') }, '×'),
         ) : null,
-        notice !== '' ? h('div', { className: 'dsh-ssh-ok', role: 'status' }, notice) : null,
+        notice !== '' ? h('div', { className: 'dsh-ssh-ok', role: 'status' }, displayError(notice)) : null,
         h('div', { className: 'dsh-fs-pathbar' },
           h('button', {
             type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost', disabled: parent === null || loading,
@@ -1802,43 +2207,87 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: loading || selectedUpload !== null || uploadProgress !== null || uncertainUpload !== null,
               onClick: () => fileInput.current?.click() }, text(tt, 'uploadPick', '选择或拖入文件')),
             selectedUpload !== null && uploadProgress === null && uncertainUpload === null ? h('button', {
-              type: 'button', className: 'dsh-ssh-btn', disabled: selectedUpload.checking || selectedUpload.name === '',
+              type: 'button', className: 'dsh-ssh-btn', disabled: selectedUpload.checking || selectedUpload.name === '' || (paused && selectedUpload.remote !== null),
               onClick: () => selectedUpload.remote === null ? void checkUpload(selectedUpload) : void upload(),
             }, selectedUpload.checking ? text(tt, 'uploadChecking', '正在检查目标…') : selectedUpload.remote === null
               ? text(tt, 'uploadCheck', '检查目标') : selectedUpload.remote.exists === true
                 ? text(tt, 'uploadReplace', '确认覆盖') : text(tt, 'uploadStart', '上传')) : null,
+            queuedUploads.length > 0 && selectedUpload?.remote?.exists === false && uploadProgress === null && uncertainUpload === null
+              ? h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: paused, onClick: () => { autoUpload.current = true; void upload() } },
+                text(tt, 'uploadBatchStart', zh.uploadBatchStart)) : null,
             selectedUpload !== null && uploadProgress === null && uncertainUpload === null ? h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost',
-              onClick: () => { uploadCheckSeq.current++; nextUpload() } }, text(tt, 'cancel', '取消')) : null,
+              onClick: () => { autoUpload.current = false; uploadCheckSeq.current++; nextUpload() } }, text(tt, 'cancel', '取消')) : null,
           ),
-          queuedUploads.length || finishedUploads.length ? h('details', null,
+          selectedUpload || queuedUploads.length || finishedUploads.length ? h('details', { className: 'dsh-fs-transfer', open: true },
             h('summary', null, text(tt, 'uploadQueue', zh.uploadQueue)),
+            h('div', { className: 'dsh-ssh-actions' },
+              finishedUploads.filter(row => row.file).length > 1 ? h('button', { type: 'button', className: 'dsh-ssh-btn',
+                disabled: selectedUpload !== null || uncertainUpload !== null,
+                onClick: () => retryUploads(finishedUploads.filter(row => row.file), true),
+              }, text(tt, 'queueRetryAll', zh.queueRetryAll)) : null,
+              finishedUploads.some(row => row.result === 'Ok') ? h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost',
+                onClick: () => setFinishedUploads(rows => rows.filter(row => row.result !== 'Ok')),
+              }, text(tt, 'queueClearDone', zh.queueClearDone)) : null),
             h('ul', null,
-              ...finishedUploads.map((row, i) => h('li', { key: 'done' + i }, row.name, ' · ', text(tt, 'activity' + row.result, zh['activity' + row.result]))),
-              ...queuedUploads.map((row, i) => h('li', { key: 'pending' + i }, row.name, ' · ', text(tt, 'uploadWaiting', zh.uploadWaiting))),
+              ...finishedUploads.map(row => h('li', { key: row.id },
+                h('span', { className: 'dsh-fs-transfer-name' }, displayError(row.name)),
+                h('span', { className: 'dsh-fs-transfer-status', 'data-result': row.result }, text(tt, 'activity' + row.result, zh['activity' + row.result])),
+                row.file ? h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: selectedUpload !== null || uncertainUpload !== null,
+                  onClick: () => retryUploads([row]) }, text(tt, 'transferRetry', zh.transferRetry)) : null,
+                row.file ? h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost',
+                  onClick: () => setFinishedUploads(rows => rows.filter(item => item.id !== row.id)) }, text(tt, 'transferRemove', zh.transferRemove)) : null,
+              )),
+              ...queuedUploads.map(row => h('li', { key: row.id },
+                h('span', { className: 'dsh-fs-transfer-name' }, displayError(row.name)),
+                h('span', { className: 'dsh-fs-transfer-status' }, text(tt, 'uploadWaiting', zh.uploadWaiting)))),
             ),
           ) : null,
           selectedUpload !== null ? h('p', { className: 'dsh-ssh-note', style: { overflowWrap: 'anywhere' } },
-            `${text(tt, 'uploadTarget', '远端目标')} ${selectedUpload.directory.replace(/\/$/u, '')}/${selectedUpload.name}`) : null,
+            `${text(tt, 'uploadTarget', '远端目标')} ${displayError(selectedUpload.directory.replace(/\/$/u, '') + '/' + selectedUpload.name)}`) : null,
           selectedUpload !== null && uploadProgress === null && uncertainUpload === null ? h('label', { className: 'dsh-ssh-note' },
             text(tt, 'uploadName', '远端文件名（可改名）'), h('input', { type: 'text', value: selectedUpload.name, maxLength: 255,
               onChange: event => { uploadCheckSeq.current++; setSelectedUpload({ ...selectedUpload, name: event.target.value, remote: null, checking: false }) },
             })) : null,
-          selectedUpload?.failed ? h('p', { className: 'dsh-ssh-note', role: 'status' }, text(tt, 'activityFailed', zh.activityFailed)) : null,
           selectedUpload?.remote?.exists && uploadProgress === null ? h('p', { className: 'dsh-ssh-note', role: 'status' },
             text(tt, 'uploadConflict', '目标已有同名文件。请确认是否覆盖。'),
             Number.isFinite(selectedUpload.remote.size) ? ` · ${formatBytes(selectedUpload.remote.size)}` : '') : null,
-          uploadProgress !== null ? h('p', { className: 'dsh-ssh-note', role: 'status' }, uploadProgress < 100
-            ? `${text(tt, 'uploadSending', '正在传给插件')} ${uploadProgress}%`
-            : text(tt, 'uploadRemote', '正在通过 SFTP 写入远端…')) : null,
+          uploadProgress !== null ? h('div', { className: 'dsh-fs-upload-progress dsh-ssh-note' },
+            h('progress', { max: 100, value: uploadProgress < 100 ? uploadProgress : undefined, 'aria-label': text(tt, 'uploadSending', zh.uploadSending) }),
+            h('span', { role: 'status' }, uploadProgress < 100
+              ? `${text(tt, 'uploadSending', zh.uploadSending)} ${uploadProgress}%`
+              : text(tt, 'uploadRemote', zh.uploadRemote))) : null,
           uncertainUpload !== null ? h('div', { className: 'dsh-ssh-banner', role: 'alert' },
-            h('span', null, `${text(tt, 'uploadInterrupted', '上传结果待确认。请核对目标文件。')} ${uncertainUpload.name}`),
+            h('span', null, `${text(tt, 'uploadInterrupted', '上传结果待确认。请核对目标文件。')} ${displayError(uncertainUpload.name)}`),
             h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: verifyingUpload,
               onClick: () => verifyUpload(false) }, text(tt, 'uploadRefreshTarget', '核对目标文件')),
             uncertainUpload.digest ? h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: verifyingUpload,
               onClick: () => verifyUpload(true) }, text(tt, 'uploadCheckContents', zh.uploadCheckContents)) : null,
-            uncertainUpload.digest ? h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: verifyingUpload,
-              onClick: finishUploadCheck }, text(tt, 'uploadDismiss', zh.uploadDismiss)) : null,
+            h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: verifyingUpload,
+              onClick: () => finishUploadCheck() }, text(tt, 'uploadDismiss', zh.uploadDismiss)),
           ) : null,
+        ) : null,
+        downloads.length ? h('details', { className: 'dsh-fs-transfer', open: true },
+          h('summary', null, text(tt, 'downloadQueue', zh.downloadQueue)),
+          downloads.filter(row => row.result === 'Failed').length > 1 || downloads.some(row => row.result === 'Ok') ? h('div', { className: 'dsh-ssh-actions' },
+            downloads.filter(row => row.result === 'Failed').length > 1 ? h('button', { type: 'button', className: 'dsh-ssh-btn',
+              onClick: () => setDownloads(rows => [...rows.filter(row => row.result !== 'Failed'),
+                ...rows.filter(row => row.result === 'Failed').map(row => ({ ...row, result: 'Waiting' }))]),
+            }, text(tt, 'queueRetryAll', zh.queueRetryAll)) : null,
+            downloads.some(row => row.result === 'Ok') ? h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost',
+              onClick: () => setDownloads(rows => rows.filter(row => row.result !== 'Ok')),
+            }, text(tt, 'queueClearDone', zh.queueClearDone)) : null) : null,
+          h('ul', null, ...downloads.map(row => {
+            const key = row.result === 'Running' ? 'downloadRunning' : row.result === 'Waiting' ? 'uploadWaiting' : 'activity' + row.result
+            return h('li', { key: row.id },
+              h('span', { className: 'dsh-fs-transfer-name' }, displayError(row.name)),
+              h('span', { className: 'dsh-fs-transfer-status', 'data-result': row.result }, text(tt, key, zh[key])),
+              row.result === 'Failed' ? h('button', { type: 'button', className: 'dsh-ssh-btn',
+                onClick: () => setDownloads(rows => [...rows.filter(item => item.id !== row.id), { ...row, result: 'Waiting' }]) },
+              text(tt, 'transferRetry', zh.transferRetry)) : null,
+              row.result === 'Waiting' || row.result === 'Failed' ? h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost',
+                onClick: () => setDownloads(rows => rows.filter(item => item.id !== row.id)) }, text(tt, 'transferRemove', zh.transferRemove)) : null,
+            )
+          })),
         ) : null,
         h('div', { className: 'dsh-fs-toolbar' },
           h('input', {
@@ -1846,6 +2295,9 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             placeholder: text(tt, 'fsFilter', '筛选文件名…'),
             onChange: (e) => setFilter(e.target.value),
           }),
+          h('label', { className: 'dsh-fs-toggle-filter dsh-ssh-note' },
+            h('input', { type: 'checkbox', checked: dirsOnly, onChange: e => setDirsOnly(e.target.checked) }),
+            text(tt, 'fsDirsOnly', zh.fsDirsOnly)),
           h('select', {
             className: 'dsh-fs-sort', value: sortBy,
             onChange: (e) => setSortBy(e.target.value),
@@ -1871,7 +2323,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           loading
             ? h('div', { className: 'dsh-fs-loading' }, text(tt, 'fsLoading', '加载中…'))
             : sorted.length === 0
-              ? h('div', { className: 'dsh-fs-loading' }, filter.trim() ? text(tt, 'noFileMatches', zh.noFileMatches) : text(tt, 'fsEmptyDir', '目录为空'))
+              ? h('div', { className: 'dsh-fs-loading' }, filter.trim() || dirsOnly ? text(tt, 'noFileMatches', zh.noFileMatches) : text(tt, 'fsEmptyDir', '目录为空'))
               : sorted.map((entry) => h('div', {
                 className: 'dsh-fs-row' + (entry.type === 'dir' ? ' is-dir' : ''),
                 key: entry.name,
@@ -1931,7 +2383,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
         previewFile !== null
           ? h('div', { className: 'dsh-fs-preview' },
             h('div', { className: 'dsh-fs-preview-head' },
-              h('span', { className: 'dsh-fs-preview-name', title: previewFile.path }, previewFile.name),
+              h('span', { className: 'dsh-fs-preview-name', title: displayError(previewFile.path) }, displayError(previewFile.name)),
               h('span', { className: 'dsh-fs-preview-meta' },
                 previewFile.loading
                   ? text(tt, 'fsPreviewLoading', '读取中…')
@@ -1948,6 +2400,9 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost', disabled: previewFile.loading,
                 onClick: () => void download(previewFile, previewFile.path),
               }, text(tt, 'fsDownload', '下载')),
+              previewFile.kind === 'text' ? h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost',
+                'aria-expanded': findPreview, onClick: () => setFindPreview(value => !value),
+              }, text(tt, 'previewFind', zh.previewFind)) : null,
               h('button', {
                 type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost',
                 // 关闭时同时作废在途请求：否则加载中关闭后，响应到达会把预览重新打开
@@ -1989,7 +2444,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                   }, text(tt, 'fileCompareRemote', zh.fileCompareRemote)),
                 ),
                 comparison?.busy ? h('p', { role: 'status' }, text(tt, 'fsPreviewLoading', '读取中…')) : null,
-                comparison?.error ? h('p', { role: 'alert' }, comparison.error) : null,
+                comparison?.error ? h('p', { role: 'alert' }, displayError(comparison.error)) : null,
                 comparison?.rows ? h('div', null,
                   h('p', { className: 'dsh-ssh-note' }, `${previewFile.path} → ${comparison.name}`),
                   comparison.rows.length ? h('pre', { className: 'dsh-fs-preview-body' },
@@ -2011,8 +2466,10 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                     src: `data:${previewFile.mime || 'application/octet-stream'};base64,${previewFile.base64 ?? ''}`,
                     alt: previewFile.name,
                   }))
-                : h('pre', { className: 'dsh-fs-preview-body' },
-                  previewFile.kind === 'binary' ? previewFile.hex : previewFile.text),
+                : findPreview && previewFile.kind === 'text'
+                  ? h(PreviewText, { value: displayError(previewFile.text ?? ''), t: key => text(tt, key, zh[key]) })
+                  : h('pre', { className: 'dsh-fs-preview-body' },
+                    displayError((previewFile.kind === 'binary' ? previewFile.hex : previewFile.text) ?? '')),
           )
           : null,
       )
@@ -2055,9 +2512,72 @@ For destructive operations (deleting files, changing system config, reboot/shutd
       return rows
     }
 
-    function SnapshotPanel({ hostId, storageKey, active, tt }) {
+    function ConnectionProbe({ hostId, tt }) {
+      const request = React.useRef(null)
+      const [busy, setBusy] = React.useState(false)
+      const [result, setResult] = React.useState(null)
+      const label = key => text(tt, key, zh[key])
+      React.useEffect(() => () => request.current?.abort(), [hostId])
+      const run = async () => {
+        if (request.current && !request.current.signal.aborted) return
+        const controller = new AbortController()
+        request.current = controller
+        setBusy(true)
+        setResult(null)
+        try {
+          const data = await api('connection-probe', { hostId },
+            AbortSignal.any([controller.signal, AbortSignal.timeout(22_000)]))
+          if (!controller.signal.aborted) setResult(data)
+        } catch (error) {
+          if (!controller.signal.aborted) setResult({
+            code: error instanceof ApiError ? error.data?.code : 'request-failed',
+          })
+        } finally {
+          if (!controller.signal.aborted) {
+            request.current = null
+            setBusy(false)
+          }
+        }
+      }
+      const code = CONNECTION_REPORT_CODES.has(result?.code) ? result.code : 'request-failed'
+      return h('div', { className: 'dsh-ssh-field dsh-ssh-action-bar' },
+        h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: busy, onClick: () => void run() },
+          label(busy ? 'probeBusy' : 'probeStart')),
+        h('span', { className: 'dsh-ssh-note' }, label('probeHint')),
+        result ? h('div', { className: 'dsh-ssh-field', role: 'status' },
+          result.stages ? h('dl', { className: 'dsh-ssh-probe-results' },
+            ...['dns', 'handshake', 'fingerprint', 'authentication'].map(stage => {
+              const status = result.stages[stage]
+              return h(React.Fragment, { key: stage },
+                h('dt', null, label(stage === 'dns' && result.jumped ? 'probe_dnsJump' : 'probe_' + stage)),
+                h('dd', null, label('probe_' + (['pass', 'fail', 'skip'].includes(status) ? status : 'skip'))),
+              )
+            }),
+          ) : null,
+          result.password && result.stages?.authentication === 'skip' ? h('span', { className: 'dsh-ssh-note' }, label('probePassword')) : null,
+          result.code !== 'ok' && !(result.password && !result.jumped && result.code === 'auth-failed') ? h('code', null, code) : null,
+        ) : null,
+      )
+    }
+
+    function SnapshotPanel({ hostId, storageKey, active, tt, addressToggle, revealAddress, onWarnings }) {
+      const display = value => revealAddress ? value : maskIpText(value)
       const [history, setHistory] = React.useState(() => {
-        try { return JSON.parse(localStorage.getItem(storageKey)) ?? {} } catch { return {} }
+        try {
+          const saved = JSON.parse(localStorage.getItem(storageKey))
+          if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {}
+          if (Array.isArray(saved.samples)) {
+            const now = Date.now()
+            const cutoff = now - 24 * 60 * 60 * 1000
+            let last = -Infinity
+            saved.samples = saved.samples.filter(sample => {
+              if (!Number.isSafeInteger(sample?.at) || sample.at < cutoff || sample.at > now || sample.at <= last) return false
+              last = sample.at
+              return true
+            })
+          }
+          return saved
+        } catch { return {} }
       })
       const [serviceText, setServiceText] = React.useState(typeof history.serviceText === 'string' ? history.serviceText : '')
       const [timerText, setTimerText] = React.useState(history.timerText ?? '')
@@ -2065,37 +2585,93 @@ For destructive operations (deleting files, changing system config, reboot/shutd
       const [httpPath, setHttpPath] = React.useState(history.httpPath ?? '')
       const [reportPath, setReportPath] = React.useState(history.reportPath ?? '')
       const [tracking, setTracking] = React.useState(false)
+      const [health, setHealth] = React.useState(null)
+      const [serviceHealth, setServiceHealth] = React.useState(null)
       const [activeSection, setActiveSection] = React.useState(null)
       const sampleSeconds = SAMPLE_INTERVALS.includes(history.sampleSeconds) ? history.sampleSeconds : 300
       const [diagnostics, setDiagnostics] = React.useState(null)
       const [busy, setBusy] = React.useState(false)
       const [feedback, setFeedback] = React.useState('')
       const [trackingError, setTrackingError] = React.useState('')
+      const [storageFailed, setStorageFailed] = React.useState(false)
+      const pendingHistory = React.useRef(history)
+      const savedHistory = React.useRef(history)
       const requesting = React.useRef(false)
       const sampling = React.useRef(false)
       const label = key => text(tt, key, zh[key])
-      const save = update => setHistory(previous => ({ ...previous, ...update(previous) }))
+      const thresholds = history.thresholds ?? {}
+      const watchedServices = thresholds.services === true ? history.serviceText ?? '' : ''
+      const thresholdWarning = []
+      for (const [key, usage] of [
+        ['healthDisk', health?.diskUsedPercent],
+        ['healthMemory', health?.memoryTotalKiB > 0 ? 100 * (1 - health.memoryAvailableKiB / health.memoryTotalKiB) : undefined],
+      ]) {
+        const limit = Number(thresholds[key])
+        if (limit >= 1 && limit <= 100 && Number.isFinite(usage) && usage >= limit) {
+          thresholdWarning.push(label(key) + ' ' + usage.toFixed(1) + '%')
+        }
+      }
+      if (thresholds.services === true && serviceHealth?.configured === serviceText) {
+        const inactive = serviceHealth.units.filter(unit => !['active', 'unknown'].includes(unit.state))
+        if (inactive.length) thresholdWarning.push(label('healthServices') + ' · ' + inactive.map(unit => unit.name).join(', '))
+      }
+      const warning = thresholdWarning.join(' · ')
+      const publishWarning = React.useRef(onWarnings)
+      publishWarning.current = onWarnings
+      React.useEffect(() => { publishWarning.current?.(warning) }, [warning])
+      const checkHealth = (snapshot, configured) => {
+        setHealth(previous => !previous || previous.capturedAt <= snapshot.capturedAt ? snapshot : previous)
+        if (configured !== undefined) setServiceHealth(previous => !previous || previous.at <= snapshot.capturedAt
+          ? { at: snapshot.capturedAt, configured, units: snapshot.services ?? [] } : previous)
+      }
+      const save = update => setHistory(previous => {
+        const changes = update(previous)
+        return Object.keys(changes).length ? { ...previous, ...changes } : previous
+      })
+      React.useEffect(() => { pendingHistory.current = history }, [history])
       React.useEffect(() => {
-        try { localStorage.setItem(storageKey, JSON.stringify(history)) } catch { /* 当前面板仍保留快照。 */ }
-      }, [history, storageKey])
+        const persist = (report = true) => {
+          const pending = pendingHistory.current
+          if (savedHistory.current === pending) return
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(pending))
+            savedHistory.current = pending
+            if (report) setStorageFailed(false)
+          } catch {
+            if (report) setStorageFailed(true)
+          }
+        }
+        persist()
+        const timer = tracking ? setInterval(persist, 60_000) : undefined
+        const flush = () => persist(false)
+        globalThis.addEventListener?.('pagehide', flush)
+        return () => {
+          if (timer !== undefined) clearInterval(timer)
+          globalThis.removeEventListener?.('pagehide', flush)
+          flush()
+        }
+      }, [storageKey, tracking, history.serviceText, history.timerText, history.httpPort,
+        history.httpPath, history.reportPath, history.sampleSeconds, history.latest, history.thresholds])
 
       const windowMs = 24 * 60 * 60 * 1000
       const sampleMs = sampleSeconds * 1000
       const addSample = snapshot => save(previous => {
-        const samples = (Array.isArray(previous.samples) ? previous.samples : [])
-          .filter(sample => sample.at >= snapshot.capturedAt - windowMs && sample.at < snapshot.capturedAt)
+        const samples = Array.isArray(previous.samples) ? previous.samples : []
         const latest = samples.at(-1)
-        if (latest && snapshot.capturedAt - latest.at < sampleMs * 0.8) return { samples }
+        if (latest && snapshot.capturedAt - latest.at < sampleMs * 0.8) return {}
+        const maxSamples = windowMs / (SAMPLE_INTERVALS[0] * 1000) + 1
+        let first = Math.max(0, samples.length - maxSamples + 1)
+        while (first < samples.length && samples[first].at < snapshot.capturedAt - windowMs) first++
         const cpu = snapshot.cpu
         const total = cpu?.[0] - latest?.cpu?.[0]
         const idle = cpu?.[1] - latest?.cpu?.[1]
         const usage = latest && snapshot.capturedAt - latest.at <= 2 * sampleMs && total > 0 && idle >= 0 && idle <= total
           ? 100 * (1 - idle / total) : null
-        return { samples: [...samples, {
+        return { samples: [...samples.slice(first), {
           at: snapshot.capturedAt, intervalMs: sampleMs, cpu, usage, disk: snapshot.diskUsedPercent,
           memory: 100 * (1 - snapshot.memoryAvailableKiB / snapshot.memoryTotalKiB),
           load: snapshot.load[0],
-        }].slice(-(windowMs / (SAMPLE_INTERVALS[0] * 1000) + 1)) }
+        }] }
       })
 
       React.useEffect(() => {
@@ -2105,8 +2681,15 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           if (requesting.current || sampling.current) return
           sampling.current = true
           try {
-            const data = await api('snapshot', { hostId }, AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]))
-            if (!controller.signal.aborted) { addSample(data.snapshot); setTrackingError('') }
+            const services = typeof watchedServices === 'string' && watchedServices.trim()
+              ? watchedServices.split(/[\s,，]+/u).filter(Boolean) : undefined
+            const data = await api('snapshot', { hostId, ...(services ? { services, metricsOnly: true } : {}) },
+              AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]))
+            if (!controller.signal.aborted) {
+              addSample(data.snapshot)
+              checkHealth(data.snapshot, services ? watchedServices : undefined)
+              setTrackingError('')
+            }
           } catch (error) {
             if (!controller.signal.aborted) setTrackingError(formatError(error))
           } finally {
@@ -2116,7 +2699,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
         void poll()
         const interval = setInterval(() => void poll(), sampleMs)
         return () => { controller.abort(); clearInterval(interval) }
-      }, [tracking, hostId, storageKey, sampleMs])
+      }, [tracking, hostId, storageKey, sampleMs, watchedServices])
 
       const capture = async () => {
         if (requesting.current) return
@@ -2134,6 +2717,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           const data = await api('snapshot', { hostId, services, timers, httpPort: port,
             httpPath: httpPort ? httpPath.trim() || '/' : undefined, reportPath: reportPath.trim() || undefined }, AbortSignal.timeout(35_000))
           setDiagnostics(data.diagnostics ?? null)
+          checkHealth(data.snapshot, serviceText)
           save(previous => ({ previous: previous.latest, latest: data.snapshot, serviceText, timerText, httpPort, httpPath, reportPath }))
         } catch (error) { setFeedback(formatError(error)) }
         finally { requesting.current = false; setBusy(false) }
@@ -2200,6 +2784,25 @@ For destructive operations (deleting files, changing system config, reboot/shutd
       }
 
       const settings = h('div', { className: 'dsh-ssh-field' },
+        h('fieldset', { className: 'dsh-ssh-hostkey dsh-ssh-field' },
+          h('legend', { className: 'dsh-ssh-legend' }, label('healthTitle')),
+          h('span', { className: 'dsh-ssh-note' }, label('healthHint')),
+          ...['healthDisk', 'healthMemory'].map(key => h('label', { key },
+            label(key) + ' (%)',
+            h('input', { type: 'number', min: 1, max: 100, value: thresholds[key] ?? '',
+              onChange: event => {
+                const value = event.target.value
+                save(previous => ({ thresholds: { ...previous.thresholds, [key]: value } }))
+              },
+            }),
+          )),
+          h('label', { className: 'dsh-ssh-tracking' }, h('input', { type: 'checkbox', checked: thresholds.services === true,
+            onChange: event => {
+              const services = event.target.checked
+              save(previous => ({ thresholds: { ...previous.thresholds, services } }))
+            },
+          }), label('healthServices')),
+        ),
         h('div', { className: 'dsh-ssh-tools dsh-ssh-config' },
         h('label', { className: 'dsh-ssh-note' }, text(tt, 'snapshotServices', '服务名（选填，空格或逗号分隔）'),
           h('input', { type: 'text', value: serviceText, placeholder: 'nginx.service ssh.service', maxLength: 800,
@@ -2229,7 +2832,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             onClick: () => void copyReport(),
           }, label('diagnosticCopy')) : null,
         ),
-        feedback !== '' ? h('div', { className: 'dsh-ssh-note', role: 'status' }, feedback) : null,
+        feedback !== '' ? h('div', { className: 'dsh-ssh-note', role: 'status' }, display(feedback)) : null,
         report !== '' ? h(React.Fragment, null,
           h('div', { className: 'dsh-ssh-note' }, [history.previous?.capturedAt, history.latest?.capturedAt]
             .filter(Number.isFinite).map(time => new Date(time).toLocaleString()).join(' → ')),
@@ -2250,13 +2853,14 @@ For destructive operations (deleting files, changing system config, reboot/shutd
         ),
         activeSection === 'snapshotDetails' && (extraRows.length || cards.length) ?
         h('div', { className: 'dsh-ssh-diagnostic-list' },
-        ...extraRows.map(([name, value]) => h('p', { key: name, className: 'dsh-ssh-note' }, `${name} · ${value}`)),
+        addressToggle,
+        ...extraRows.map(([name, value]) => h('p', { key: name, className: 'dsh-ssh-note' }, display(`${name} · ${value}`))),
         ...cards.map(({ unit, rows }) => h('details', { key: unit.name, className: 'dsh-ssh-note' },
           h('summary', null, `${unit.name} · ${unit.properties.ActiveState || unknown}`),
-          ...rows.map(([name, value]) => h('div', { key: name }, `${name} · ${value}`)),
+          ...rows.map(([name, value]) => h('div', { key: name }, display(`${name} · ${value}`))),
           ...logsFor(unit).map(([heading, lines]) => h('details', { key: heading },
             h('summary', null, heading),
-            h('pre', { className: 'dsh-fs-preview-body' }, lines.join('\n')),
+            h('pre', { className: 'dsh-fs-preview-body' }, display(lines.join('\n'))),
           )),
         )),
         ) : null,
@@ -2279,7 +2883,8 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 },
               }, label(seconds < 60 ? 'resourceSeconds' : 'resourceMinutes').replace('{value}', seconds < 60 ? seconds : seconds / 60))),
             ),
-            trackingError ? h('p', { className: 'dsh-ssh-note', role: 'status' }, trackingError) : null,
+            storageFailed ? h('p', { className: 'dsh-ssh-note', role: 'status' }, label('resourceStorageFailed')) : null,
+            trackingError ? h('p', { className: 'dsh-ssh-note', role: 'status' }, display(trackingError)) : null,
             samples.length < 2 ? h('p', { className: 'dsh-ssh-note' }, label('resourcePending'))
               : h(ResourceTrend, { samples, label }),
           ) : null,
@@ -2302,19 +2907,10 @@ For destructive operations (deleting files, changing system config, reboot/shutd
         ['usage', 'resourceCpu', '#22b8cf', '%', 100],
         ['memory', 'resourceMemory', '#a88af5', '%', 100],
         ['disk', 'resourceDisk', '#ec9b47', '%', 100],
-        ['load', 'resourceLoad', '#4eb788', '', Math.max(1, ...samples.map(sample => sample.load || 0))],
+        ['load', 'resourceLoad', '#4eb788', '', samples.reduce((highest, sample) => Math.max(highest, sample.load || 0), 1)],
       ]
       const charts = series.map(([key, title, color, units, max]) => {
-        let last = -Infinity
-        const coordinates = samples.flatMap(sample => {
-          const value = sample[key]
-          if (!Number.isFinite(value)) { last = -Infinity; return [] }
-          const move = sample.at - last > 2 * (sample.intervalMs ?? 300_000)
-          last = sample.at
-          const x = 3 + (sample.at - start) / duration * 294
-          const y = 35 - Math.min(1, Math.max(0, value / max)) * 32
-          return [{ x, y, move }]
-        })
+        const coordinates = trendPoints(samples, key, max)
         const line = coordinates.map(({ x, y, move }) => `${move ? 'M' : 'L'}${x.toFixed(2)},${y.toFixed(2)}`).join(' ')
         return h('div', { key },
           h('div', { className: 'dsh-ssh-note' }, `${label(title)} · ${formatLabel(samples.at(-1)[key], units)}`),
@@ -2356,11 +2952,15 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           const [setName, setSetName] = useState('')
           const [comparison, setComparison] = useState(null)
           const [serverVersion, setServerVersion] = useState(undefined)
+          const [localOpenSsh, setLocalOpenSsh] = useState(null)
           const comparisonRequest = useRef(null)
           const [sharedChatLink, setSharedChatLink] = useState(undefined)
           const batchRunning = useRef(false)
           const [diagnosis, setDiagnosis] = useState(null)
           const [activeCardTools, setActiveCardTools] = useState({})
+          const [recentTargets, setRecentTargets] = useState({})
+          const [, refreshRecentFiles] = useState(0)
+          const [warnings, setWarnings] = useState({})
           const [, refreshActivity] = useState(0)
           const [importPreview, setImportPreview] = useState(null)
           const [configRows, setConfigRows] = useState(null)
@@ -2382,7 +2982,9 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             try {
               for (const row of configRows) {
                 if (!row.selected || row.skipped.length || next.length >= MAX_PROFILES || next.some(p => importTarget(p) === importTarget(row))) continue
-                const profile = { ...backupProfile(row), id: newId(), keyPath: row.keyPath, updatedAt: Date.now() }
+                const settings = backupProfile(row)
+                if (!settings) continue
+                const profile = { ...settings, id: newId(), keyPath: row.keyPath, updatedAt: Date.now() }
                 if (row.keyPath) await api('credentials', { hostId: profile.id, ...bindingOfProfile(profile),
                   keyPath: row.keyPath, hostKeyPolicy: profile.hostKeyPolicy, name: profile.name })
                 next.push(profile)
@@ -2425,8 +3027,12 @@ For destructive operations (deleting files, changing system config, reboot/shutd
               setImportPreview(rows)
             } catch { setError(text(tt, 'backupInvalid', zh.backupInvalid)) }
           }
-          const importTarget = row => JSON.stringify([row.host.toLowerCase().replace(/^\[(.*)\]$/u, '$1'), Number(row.port), row.username, row.authMode])
-          const knownTargets = new Set(profiles.map(importTarget))
+          const importTarget = row => JSON.stringify([(row.host ?? '').toLowerCase().replace(/^\[(.*)\]$/u, '$1'), Number(row.port), row.username, row.authMode, row.proxyJump ?? null])
+          const profileTargets = new Set(profiles.map(importTarget))
+          const selectedConfig = (configRows ?? []).filter(row => row.selected)
+          const selectedTargets = new Set(selectedConfig.map(importTarget))
+          const currentChatBinding = chatContext(sessionId)?.binding
+          const knownTargets = new Set(profileTargets)
           const additions = (importPreview ?? []).filter(({ profile }) => {
             const target = importTarget(profile)
             if (knownTargets.has(target)) return false
@@ -2451,14 +3057,17 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           }
           const [hostQuery, setHostQuery] = useState('')
           const [hostGroup, setHostGroup] = useState('')
-          const groups = [...new Set(profiles.map(profile => profile.group).filter(group => typeof group === 'string' && group))]
+          const groups = useMemo(() => {
+            const names = profiles.map(profile => profile.group)
+            return [...new Set(names.filter(group => typeof group === 'string' && group))]
+          }, [profiles])
           const selectedGroup = groups.includes(hostGroup) ? hostGroup : ''
           const query = hostQuery.trim().toLowerCase()
-          const visibleProfiles = profiles.filter(profile => {
+          const visibleProfiles = useMemo(() => profiles.filter(profile => {
             const group = typeof profile.group === 'string' ? profile.group : ''
             return (!selectedGroup || group === selectedGroup)
               && (profile.name.toLowerCase().includes(query) || group.toLowerCase().includes(query))
-          }).sort((a, b) => Number(b.pinned === true) - Number(a.pinned === true))
+          }).sort((a, b) => Number(b.pinned === true) - Number(a.pinned === true)), [profiles, selectedGroup, query])
           const [form, setForm] = useState(null)
           const [busy, setBusy] = useState(null)
           const [error, setError] = useState('')
@@ -2470,19 +3079,36 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           const [keyPick, setKeyPick] = useState({ open: false, loading: false, dir: '', files: [] })
           const [liveConn, setLiveConn] = useState({})
           const [fsOpen, setFsOpen] = useState(() => {
-            try { return new Set(JSON.parse(localStorage.getItem('dsh.ssh-servers.expanded-files.v1') ?? '[]')) }
-            catch { return new Set() }
+            try { return new Map(JSON.parse(localStorage.getItem('dsh.ssh-servers.expanded-files.v1') ?? '[]').map(id => [id, true])) }
+            catch { return new Map() }
           })
           const setFilesExpanded = (hostId, expanded) => {
-            const next = new Set(fsOpen)
-            if (expanded) next.add(hostId)
-            else next.delete(hostId)
+            const next = new Map(fsOpen)
+            if (expanded === undefined) next.delete(hostId)
+            else next.set(hostId, expanded)
             setFsOpen(next)
-            try { localStorage.setItem('dsh.ssh-servers.expanded-files.v1', JSON.stringify([...next])) }
+            try { localStorage.setItem('dsh.ssh-servers.expanded-files.v1', JSON.stringify([...next].filter(([, open]) => open).map(([id]) => id))) }
             catch { /* 本地存储不可用时仍保留当前面板的选择。 */ }
           }
           // 每台主机的 IP 是否明文显示（默认打码）
           const [eyeOpen, setEyeOpen] = useState({})
+          const shownAddress = (id, value) => eyeOpen[id] ? value : maskIpText(value)
+          const addressEye = id => h('button', {
+            type: 'button', className: 'dsh-ssh-eye dsh-ssh-eye-inline',
+            title: text(tt, eyeOpen[id] ? 'hideIp' : 'showIp', eyeOpen[id] ? '隐藏完整 IP' : '显示完整 IP'),
+            'aria-pressed': eyeOpen[id] === true,
+            onClick: () => setEyeOpen(previous => ({ ...previous, [id]: !previous[id] })),
+          }, h(eyeOpen[id] ? EyeOpenIcon : EyeOffIcon))
+          const [autoCopy, setAutoCopy] = useState(() => {
+            try { return localStorage.getItem('dsh.ssh-servers.auto-copy') === '1' } catch { return false }
+          })
+          const [recentProjects, setRecentProjects] = useState(() => {
+            try { return JSON.parse(localStorage.getItem('dsh.ssh-servers.recent-projects')) ?? {} } catch { return {} }
+          })
+          useEffect(() => {
+            try { localStorage.setItem('dsh.ssh-servers.recent-projects', JSON.stringify(recentProjects)) }
+            catch { /* Projects remain available in the current panel. */ }
+          }, [recentProjects])
           const [chatReady, setChatReady] = useState({})
           // 每台主机最近一次「本面板改变连接状态」的时间：早于它发出的心跳结果已过时，不能覆盖新状态
           const connStamp = useRef({})
@@ -2512,7 +3138,10 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             const controller = new AbortController()
             api('version', {}, AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]))
               .then(data => {
-                if (!controller.signal.aborted) setServerVersion(typeof data.version === 'string' ? data.version : null)
+                if (!controller.signal.aborted) {
+                  setServerVersion(typeof data.version === 'string' ? data.version : null)
+                  setLocalOpenSsh(data.openSsh)
+                }
               })
               .catch(() => {
                 if (!controller.signal.aborted) setServerVersion(null)
@@ -2609,23 +3238,25 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           }, [keys, statusTick, refreshReady])
 
           useEffect(() => {
-            let cancelled = false
             if (!refreshReady) return
+            const controller = new AbortController()
             const loadAddresses = async () => {
               const byHost = new Map()
-              const entries = await Promise.all(profiles.map(async ({ id, host }) => {
+              await Promise.all(profiles.map(async ({ id, host }) => {
+                const update = data => { if (!controller.signal.aborted) setAddresses(previous => ({ ...previous, [id]: data })) }
                 if (/^(?:\d{1,3}\.){3}\d{1,3}$/u.test(host) && host.split('.').every(n => String(Number(n)) === n && Number(n) <= 255)) {
-                  return [id, { ipv4: [host], ipv6: [] }]
+                  update({ ipv4: [host], ipv6: [] })
+                  return
                 }
                 if (!byHost.has(host)) {
-                  byHost.set(host, api('resolve', { host }).catch(() => ({ ok: false, ipv4: [], ipv6: [] })))
+                  byHost.set(host, api('resolve', { host }, controller.signal).catch(() => ({ ok: false, ipv4: [], ipv6: [] })))
                 }
-                return [id, await byHost.get(host)]
+                update(await byHost.get(host))
               }))
-              if (!cancelled) setAddresses(Object.fromEntries(entries))
             }
+            setAddresses({})
             if (profiles.length > 0) void loadAddresses()
-            return () => { cancelled = true }
+            return () => controller.abort()
           }, [keys, refreshReady])
 
           /** 清掉某台主机与「当前连接」绑定的界面状态（连接目标变化、删除主机时使用）。 */
@@ -2667,7 +3298,9 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           const beginAdd = () => {
             setError('')
             setNotice('')
-            setForm(emptyForm())
+            const next = emptyForm()
+            setEyeOpen(previous => ({ ...previous, [next.id]: true }))
+            setForm(next)
           }
 
           const beginEdit = (profile) => {
@@ -2697,10 +3330,15 @@ For destructive operations (deleting files, changing system config, reboot/shutd
               // 主机没了，它记住的会话入口也一并清掉，避免残留指向已删除主机的按钮
               forgetSession(profile.id)
               try { localStorage.removeItem(activityKey(profile.id)) } catch { /* 忽略 */ }
-              setFilesExpanded(profile.id, false)
+              setFilesExpanded(profile.id, undefined)
               const next = profiles.filter(item => item.id !== profile.id)
               setProfiles(next)
               saveProfiles(next)
+              setRecentProjects(previous => {
+                const next = { ...previous }
+                delete next[profile.id]
+                return next
+              })
               setPendingDelete(null)
             } catch (failure) {
               setError(`${text(tt, 'deleteFailed', '删除失败')}：${formatError(failure)}`)
@@ -2760,6 +3398,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 port,
                 username,
                 authMode: form.authMode,
+                proxyJump: form.proxyJump,
                 keyPath: form.authMode === 'key' ? form.keyPath.trim() : '',
                 hostKeyPolicy: form.hostKeyPolicy,
                 readOnly: form.readOnly === true,
@@ -2774,6 +3413,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 port,
                 username,
                 authMode: form.authMode,
+                proxyJump: form.proxyJump,
                 keyPath: form.authMode === 'key' ? form.keyPath.trim() : '',
                 hostKeyPolicy: form.hostKeyPolicy,
                 readOnly: form.readOnly === true,
@@ -2885,9 +3525,8 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 const apiFailure = failure instanceof ApiError ? failure : undefined
                 const code = apiFailure?.data?.code
                 if (!attempt.cancelled && mounted.current) setDiagnosis({
-                  phase: 'ssh-connect',
                   message: formatError(failure),
-                  code: typeof code === 'string' && /^[a-z0-9-]{1,48}$/.test(code) ? code : 'request-failed',
+                  code,
                   durationMs: Math.max(0, Date.now() - startedAt),
                   openSsh: apiFailure?.data?.openSsh,
                   fingerprints: apiFailure?.data?.fingerprints,
@@ -2918,16 +3557,25 @@ For destructive operations (deleting files, changing system config, reboot/shutd
               }
               keepSession = true
               result = 'Ok'
-              // 连接成功：生成检查提示并复制到系统剪贴板（不填入聊天输入框）。
+              // 连接成功后保留巡检提示词供手动复制。
               if (mode.projectPath || mode.tmux) {
                 try { localStorage.setItem('dsh.ssh-servers.chat-context:' + createdSession, JSON.stringify({
                   binding: profileKey([profile]), name: profile.name, projectPath: mode.projectPath, tmux: mode.tmux,
                 })) } catch { /* Connection remains usable. */ }
               }
+              if (mode.projectPath) {
+                const binding = profileKey([profile])
+                const projectsKey = profile.id
+                setRecentProjects(previous => ({
+                  ...previous,
+                  [projectsKey]: [{ path: mode.projectPath, sessionId: createdSession, binding },
+                    ...(Array.isArray(previous[projectsKey]) ? previous[projectsKey] : []).filter(item => item?.binding === binding && item.path !== mode.projectPath)].slice(0, 5),
+                }))
+              }
               const prompt = shared || mode.tmux || mode.projectPath ? undefined : buildPrompt(profile, ctx.locale.getLocale()?.active ?? 'zh')
               connStamp.current[profile.id] = Date.now()
               rememberSession(profile.id, createdSession)
-              const copied = reconnectSession === undefined && prompt !== undefined && await copyToClipboard(prompt)
+              const copied = autoCopy && reconnectSession === undefined && prompt !== undefined && await copyToClipboard(prompt)
               setChatReady(previous => ({ ...previous, [profile.id]: { sessionId: createdSession, prompt } }))
               setLiveConn(previous => ({ ...previous, [profile.id]: { state: 'alive', connected: true, sessionId: createdSession } }))
               if (shared) return { retained: true }
@@ -2937,7 +3585,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 ? `${text(tt, 'reconnected', '原聊天已重新连接，SSH 工具已恢复。')} · ${profile.name}`
                 : copied
                 ? text(tt, 'promptCopied', '连接已建立，巡检提示词已复制到剪贴板。可直接粘贴到任意聊天。')
-                : text(tt, 'promptCopyFailed', '连接已建立，但自动复制提示词失败。可点「复制巡检提示词」再试一次。'))
+                : autoCopy ? text(tt, 'promptCopyFailed', zh.promptCopyFailed) : text(tt, 'connected', zh.connected))
             } catch (failure) {
               if (reconnectSession === undefined && createdSession !== undefined && !keepSession) {
                 try { await ctx.uiWorkspace.archiveSession(createdSession) } catch { /* 已打开或无法归档。 */ }
@@ -3205,15 +3853,16 @@ For destructive operations (deleting files, changing system config, reboot/shutd
               h('div', { className: 'dsh-ssh-field' },
                 h('label', { htmlFor: 'dsh-ssh-name' }, text(tt, 'name', '名称')),
                 h('input', {
-                  id: 'dsh-ssh-name', value: form.name, maxLength: 40, autoFocus: true,
+                  id: 'dsh-ssh-name', type: form.editing && !eyeOpen[form.id] && maskIpText(form.name) !== form.name ? 'password' : 'text', value: form.name, maxLength: 40, autoFocus: true,
                   placeholder: text(tt, 'namePlaceholder', '生产主机'), onChange: event => setField('name', event.target.value),
                 }),
               ),
               h('div', { className: 'dsh-ssh-grid2' },
                 h('div', { className: 'dsh-ssh-field' },
+                  addressEye(form.id),
                   h('label', { htmlFor: 'dsh-ssh-host' }, text(tt, 'host', '地址（域名、IPv4 或 IPv6）')),
                   h('input', {
-                    id: 'dsh-ssh-host', value: form.host, spellCheck: false, autoCapitalize: 'none',
+                    id: 'dsh-ssh-host', type: eyeOpen[form.id] ? 'text' : 'password', value: form.host, autoComplete: 'off', spellCheck: false, autoCapitalize: 'none',
                     placeholder: 'server.example.com / 203.0.113.10 / 2001:db8::10',
                     onChange: event => setField('host', event.target.value),
                   }),
@@ -3318,6 +3967,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                     onChange: event => setField('password', event.target.value),
                   }),
                 ),
+              form.proxyJump ? h('p', { className: 'dsh-ssh-note' }, label('viaJump'), ' ', shownAddress(form.id, form.proxyJump.host)) : null,
               h('fieldset', { className: 'dsh-ssh-field dsh-ssh-hostkey', 'aria-describedby': 'dsh-ssh-hostkey-note' },
                 h('legend', { className: 'dsh-ssh-legend' }, text(tt, 'hostKey', '主机密钥校验')),
                 [
@@ -3349,7 +3999,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
           }
 
           /** 连接状态徽章：一次算出 className/label/title，替代原先三段重复的 IIFE。 */
-          const chipInfo = (profile, ready) => {
+          const chipInfo = (profile, ready, description) => {
             const st = liveConn[profile.id]?.state
             if (st === 'alive' && liveConn[profile.id]?.userControl === true) {
               return { className: 'dsh-ssh-chip-warn', label: text(tt, 'userControl', '已手动接管'), title: text(tt, 'userControlHint', '该终端已改由你控制，插件无法再写入命令。') }
@@ -3360,7 +4010,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             return {
               className: ready ? 'dsh-ssh-chip-idle' : 'dsh-ssh-chip-warn',
               label: ready ? text(tt, 'credentialReady', '凭据就绪') : text(tt, 'needConfig', '待配置'),
-              title: statusLine(profile),
+              title: description,
             }
           }
 
@@ -3373,6 +4023,8 @@ For destructive operations (deleting files, changing system config, reboot/shutd
               && currentStatus.configured === true
               && !(profile.authMode === 'password' && currentStatus.hasPassword !== true)
             const connectable = currentStatus === undefined || currentStatus.failed === true || ready
+            const description = statusLine(profile)
+            const chip = chipInfo(profile, ready, description)
             const isAlive = liveConn[profile.id]?.state === 'alive'
             const chat = chatReady[profile.id]
             const rememberedSession = readRememberedSession(profile.id)
@@ -3383,11 +4035,16 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             const showOpenChat = openChatSession !== undefined && openChatSession !== sessionId
             const showReopenChat = chat === undefined && !isAlive
               && rememberedSession !== undefined && rememberedSession !== sessionId
-            const showConnect = !isAlive || liveConn[profile.id]?.userControl === true
-            const reconnectSession = typeof sessionId === 'string' && (openChatSession === sessionId || rememberedSession === sessionId)
+            const binding = profileKey([profile])
+            const projectRows = Array.isArray(recentProjects[profile.id]) ? recentProjects[profile.id] : []
+            const projects = projectRows.filter(item => item?.binding === binding && typeof item.path === 'string' && typeof item.sessionId === 'string').slice(0, 5)
+            const inProjectChat = projects.some(item => item.sessionId === sessionId) || currentChatBinding === binding
+            const reconnectSession = typeof sessionId === 'string' && (openChatSession === sessionId || rememberedSession === sessionId || inProjectChat)
               ? sessionId
               : undefined
-            const expanded = isAlive && fsOpen.has(profile.id)
+            const showConnect = !isAlive || liveConn[profile.id]?.userControl === true || (inProjectChat && connectedSession !== sessionId)
+            const expanded = isAlive && fsOpen.get(profile.id) === true
+            const recentFiles = isAlive && profile.authMode === 'key' ? readRecentFiles(binding) : []
             // 已连接时渲染文件浏览区块；未连接不渲染任何占位
             const fileBlock = isAlive
               ? h('div', { className: 'dsh-ssh-section' },
@@ -3400,20 +4057,26 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                     : text(tt, 'fsExpand', '展开文件浏览'),
                   onClick: () => setFilesExpanded(profile.id, !expanded),
                 }, text(tt, 'fsTitle', '远程文件')),
-                expanded
-                  ? h(FileBrowserSection, {
-                    key: profileKey([profile]),
+                fsOpen.has(profile.id)
+                  ? h('div', { hidden: !expanded }, h(FileBrowserSection, {
+                    key: binding,
                     hostId: profile.id,
-                    hostName: profile.name,
-                    hostUser: profile.username,
-                    hostAddr: profile.host,
+                    hostName: shownAddress(profile.id, profile.name),
+                    hostUser: shownAddress(profile.id, profile.username),
+                    hostAddr: shownAddress(profile.id, profile.host),
+                    addressToggle: addressEye(profile.id),
+                    revealAddress: eyeOpen[profile.id] === true,
                     projectBusy: busy !== null,
                     onProject: path => connect(profile, undefined, false, false, { projectPath: path }),
                     canUpload: profile.authMode === 'key' && profile.readOnly !== true,
-                    bindingKey: profileKey([profile]),
+                    bindingKey: binding,
+                    recentTarget: recentTargets[binding],
+                    onRecentChange: () => { if (mounted.current) refreshRecentFiles(value => value + 1) },
+                    onRecentHandled: target => setRecentTargets(previous => previous[binding] === target
+                      ? { ...previous, [binding]: undefined } : previous),
                     onActivity: () => { if (mounted.current) refreshActivity(value => value + 1) },
                     tt,
-                  })
+                  }))
                   : null,
               )
               : null
@@ -3424,7 +4087,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                     h('input', {
                       type: 'checkbox', checked: selectedHosts.includes(profile.id),
                       disabled: busy !== null || !connectable,
-                      'aria-label': `${text(tt, 'selectForChat', zh.selectForChat)} · ${profile.name}`,
+                      'aria-label': `${text(tt, 'selectForChat', zh.selectForChat)} · ${shownAddress(profile.id, profile.name)}`,
                       onChange: event => {
                         const checked = event.target.checked
                         setSelectedHosts(previous => checked ? [...previous, profile.id] : previous.filter(id => id !== profile.id))
@@ -3435,7 +4098,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                       : (liveConn[profile.id]?.state === 'unresponsive'
                         ? h('span', { className: 'dsh-ssh-namecross', title: text(tt, 'unresponsive', '未响应') }, '✗ ')
                         : null),
-                    profile.name,
+                    shownAddress(profile.id, profile.name),
                   ),
                   profile.readOnly === true ? h('span', { className: 'dsh-ssh-note' }, text(tt, 'readOnly', zh.readOnly)) : null,
                   typeof profile.group === 'string' && profile.group ? h('span', { className: 'dsh-ssh-note' }, profile.group) : null,
@@ -3471,20 +4134,22 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                   ),
                 ),
                 h('span', {
-                  className: `dsh-ssh-chip ${chipInfo(profile, ready).className}`,
-                  title: chipInfo(profile, ready).title,
+                  className: `dsh-ssh-chip ${chip.className}`,
+                  title: chip.title,
                 },
-                  chipInfo(profile, ready).label,
+                  chip.label,
                 ),
               ),
-              h('div', { className: 'dsh-ssh-note' }, statusLine(profile)),
-              h('div', { className: 'dsh-ssh-actions' },
+              h('div', { className: 'dsh-ssh-note' }, description),
+              isAlive && warnings[binding] ? h('p', { className: 'dsh-ssh-note dsh-ssh-health-warning', role: 'status' },
+                shownAddress(profile.id, warnings[binding])) : null,
+              h('div', { className: 'dsh-ssh-actions dsh-ssh-connect-actions' },
                 // 「打开新聊天」只对仍然有效的连接（或认证未完成、终端保留待手动处理的聊天）显示；
                 // 未连接、已断开或终端已被手动接管时显示「连接」，保证总有重新连接的入口。
                 showConnect
                   ? h('button', {
                     type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-primary', disabled: busy !== null || !connectable,
-                    title: connectable ? text(tt, 'connectHint', '将建立 SSH 连接并准备新聊天；已有终端会被替换。') : statusLine(profile),
+                    title: connectable ? text(tt, 'connectHint', '将建立 SSH 连接并准备新聊天；已有终端会被替换。') : description,
                     onClick: () => void connect(profile, reconnectSession),
                   }, isBusy ? text(tt, 'connecting', '正在连接…') : reconnectSession === undefined
                     ? text(tt, 'connect', '连接') : text(tt, 'reconnect', '在原聊天中重连'))
@@ -3538,6 +4203,18 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                   : null,
               ),
               fileBlock,
+              recentFiles.length ? h('details', { className: 'dsh-ssh-section' },
+                h('summary', null, label('recentFiles')),
+                ...recentFiles.map(item => h('div', { className: 'dsh-ssh-project-row', key: item.kind + item.path },
+                  h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost',
+                    onClick: () => {
+                      setRecentTargets(previous => ({ ...previous, [binding]: { ...item } }))
+                      setFilesExpanded(profile.id, true)
+                    },
+                  }, shownAddress(profile.id, item.path)),
+                  h('span', { className: 'dsh-ssh-note' }, label(item.kind === 'dir' ? 'kindDir' : 'recentFile')),
+                )),
+              ) : null,
               h('div', { className: 'dsh-ssh-section' },
                 h('div', { className: 'dsh-ssh-card-tools' },
                   ...(isAlive && profile.authMode === 'key'
@@ -3554,11 +4231,27 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                     })),
                   }, label(tool))),
                 ),
+                projects.length > 0
+                  ? h('details', null, h('summary', null, label('recentProjects')),
+                    ...projects.map(item =>
+                      h('div', { key: item.path, className: 'dsh-ssh-project-row' },
+                        h('span', null, shownAddress(profile.id, item.path)),
+                        h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null,
+                          onClick: () => void openChat(item.sessionId, false),
+                        }, label('resumeProject')),
+                        h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null || !connectable,
+                          onClick: () => void connect(profile, undefined, false, false, { projectPath: item.path }),
+                        }, label('newProject')),
+                      ))) : null,
                 isAlive && profile.authMode === 'key' ? h(SnapshotPanel, {
-                  key: profileKey([profile]), hostId: profile.id, active: activeTool === 'snapshotTitle', tt,
+                  key: binding, hostId: profile.id, active: activeTool === 'snapshotTitle', tt,
+                  addressToggle: addressEye(profile.id), revealAddress: eyeOpen[profile.id] === true,
                   storageKey: snapshotStorageKey(profile),
+                  onWarnings: message => setWarnings(previous => previous[binding] === message ? previous : { ...previous, [binding]: message }),
                 }) : null,
-                activeTool === 'hostSettings' ? h('div', { className: 'dsh-ssh-card-content dsh-ssh-actions' },
+                activeTool === 'hostSettings' ? h('div', { className: 'dsh-ssh-card-content dsh-ssh-field' },
+                h(ConnectionProbe, { key: binding, hostId: profile.id, tt }),
+                h('div', { className: 'dsh-ssh-actions' },
                 h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null || !connectable,
                   title: label('newTerminalHint'), onClick: () => void connect(profile, undefined, false, false, { tmux: true }),
                 }, label('tmuxOpen')),
@@ -3579,7 +4272,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                   type: 'button', className: `dsh-ssh-btn ${pendingDelete === profile.id ? 'dsh-ssh-btn-danger' : 'dsh-ssh-btn-ghost'}`,
                   disabled: busy !== null,
                   onClick: () => void removeProfile(profile),
-                }, pendingDelete === profile.id ? text(tt, 'confirmDelete', '确认删除') : text(tt, 'delete', '删除')),
+                }, pendingDelete === profile.id ? text(tt, 'confirmDelete', '确认删除') : text(tt, 'delete', '删除'))),
                 ) : null,
                 activeTool === 'activity' ? h('div', { className: 'dsh-ssh-card-content' }, activityRows.length
                   ? h(React.Fragment, null,
@@ -3606,7 +4299,8 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 label('sessionCount').replace('{online}', onlineCount).replace('{total}', sessionProfiles.length)),
             ),
             ...sessionProfiles.map(profile => h('div', { key: profile.id, className: 'dsh-ssh-actions' },
-              h('span', { className: 'dsh-ssh-overview-name' }, profile.name),
+              h('span', { className: 'dsh-ssh-overview-name' }, shownAddress(profile.id, profile.name)),
+              maskIpText(profile.name) !== profile.name ? addressEye(profile.id) : null,
               h('span', { className: 'dsh-ssh-note' }, sessionStatus(profile)),
               h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost', disabled: busy !== null,
                 onClick: () => void removeFromSession(profile),
@@ -3631,14 +4325,14 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 )),
                 h('tbody', null, ...comparison.rows.filter(row => sessionProfiles.some(profile => profile.id === row.id))
                   .map(({ id, name, snapshot, error }) => h('tr', { key: id },
-                    h('th', { scope: 'row' }, name),
+                    h('th', { scope: 'row' }, shownAddress(id, name)),
                     ...(snapshot ? [
                       h('td', { key: 'disk' }, `${snapshot.diskUsedPercent}%`),
                       h('td', { key: 'memory' }, formatBytes((snapshot.memoryTotalKiB - snapshot.memoryAvailableKiB) * 1024),
                         ' / ', formatBytes(snapshot.memoryTotalKiB * 1024)),
                       h('td', { key: 'services' }, snapshot.services.map(service => `${service.name} · ${service.state}`).join(', ') || '—'),
                       h('td', { key: 'time' }, formatTime(snapshot.capturedAt)),
-                    ] : [h('td', { key: 'error', colSpan: 4 }, error ?? label('snapshotUnavailable'))]),
+                    ] : [h('td', { key: 'error', colSpan: 4 }, error ? shownAddress(id, error) : label('snapshotUnavailable'))]),
                   ))),
               ),
             ) : null,
@@ -3654,7 +4348,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                   ? set.lastSession : undefined
                 return h('div', { key: set.id, className: 'dsh-ssh-field' },
                   h('strong', null, set.name),
-                  h('span', { className: 'dsh-ssh-note' }, hosts.map(profile => profile.name).join(' · ') || '—'),
+                  h('span', { className: 'dsh-ssh-note' }, hosts.map(profile => shownAddress(profile.id, profile.name)).join(' · ') || '—'),
                   h('div', { className: 'dsh-ssh-actions' },
                     lastSession && lastSession !== sessionId ? h('button', {
                       type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null,
@@ -3682,18 +4376,35 @@ For destructive operations (deleting files, changing system config, reboot/shutd
             ) : null
 
           return h('div', { className: 'dsh-ssh-root', ref: panelRoot },
-            h('div', { className: 'dsh-ssh-head' },
-              h('div', null,
-                h('h2', { className: 'dsh-ssh-title' }, text(tt, 'title', 'SSH 服务')),
-                h('p', { className: 'dsh-ssh-sub' }, text(tt, 'description', '保存主机并建立 SSH 会话。')),
+            h('header', { className: 'dsh-ssh-topbar' },
+              h('div', { className: 'dsh-ssh-head' },
+                h('div', null,
+                  h('h2', { className: 'dsh-ssh-title' }, label('title')),
+                  profiles.length ? h('p', { className: 'dsh-ssh-sub' },
+                    label('sessionCount')
+                      .replace('{online}', profiles.filter(profile => liveConn[profile.id]?.state === 'alive').length)
+                      .replace('{total}', profiles.length),
+                  ) : null,
+                ),
+                h('button', {
+                  type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-primary', disabled: form !== null || busy !== null,
+                  onClick: beginAdd,
+                }, `+ ${label('add')}`),
               ),
-              h('button', {
-                type: 'button', className: 'dsh-ssh-btn', disabled: form !== null || busy !== null,
-                onClick: beginAdd,
-              }, `+ ${text(tt, 'add', '添加主机')}`),
+              profiles.length > 0 && form === null ? h('div', { className: 'dsh-ssh-field dsh-ssh-tools' },
+                h('input', {
+                  type: 'search', value: hostQuery, onChange: event => setHostQuery(event.target.value),
+                  'aria-label': label('searchHosts'), placeholder: label('searchHosts'),
+                }),
+                groups.length ? h('select', {
+                  value: selectedGroup, 'aria-label': label('group'),
+                  onChange: event => setHostGroup(event.target.value),
+                }, h('option', { value: '' }, label('allGroups')),
+                ...groups.map(group => h('option', { key: group, value: group }, group))) : null,
+              ) : null,
             ),
             renderSessionOverview(),
-            selectedProfiles.length > 0 && form === null ? h('div', { className: 'dsh-ssh-actions' },
+            selectedProfiles.length > 0 && form === null ? h('div', { className: 'dsh-ssh-actions dsh-ssh-action-bar' },
               h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-primary',
                 disabled: busy !== null || selectedProfiles.length < 2,
                 onClick: () => void connectSelection(false),
@@ -3709,10 +4420,11 @@ For destructive operations (deleting files, changing system config, reboot/shutd
               onClick: () => void openChat(sharedChatLink, false),
             }, text(tt, 'openChat', zh.openChat)) : null,
             error !== '' ? h('div', { className: 'dsh-ssh-banner', role: 'alert' },
-              h('span', null, error),
+              maskIpText(error) !== error ? addressEye('feedback') : null,
+              h('span', null, shownAddress('feedback', error)),
               h('button', { type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-ghost', 'aria-label': label('closeNotice'), onClick: () => setError('') }, '×'),
             ) : null,
-            notice !== '' ? h('div', { className: 'dsh-ssh-ok', role: 'status', 'aria-live': 'polite' }, notice) : null,
+            notice !== '' ? h('div', { className: 'dsh-ssh-ok', role: 'status', 'aria-live': 'polite' }, maskIpText(notice) !== notice ? addressEye('feedback') : null, shownAddress('feedback', notice)) : null,
             diagnosis && error && (!diagnosis.message || error.includes(diagnosis.message)) ? h('div', { className: 'dsh-ssh-field' },
               diagnosis.code === 'host-key-changed' ? h('div', { className: 'dsh-ssh-note' },
                 h('div', null, text(tt, 'receivedFingerprint', '本次收到的指纹'), ' · ', diagnosis.fingerprints?.presented ?? text(tt, 'fingerprintUnavailable', 'OpenSSH 未提供')),
@@ -3720,10 +4432,10 @@ For destructive operations (deleting files, changing system config, reboot/shutd
               ) : null,
               h('button', { type: 'button', className: 'dsh-ssh-btn',
                 onClick: async () => {
-                  const copied = await copyToClipboard(JSON.stringify({ phase: diagnosis.phase, code: diagnosis.code, durationMs: diagnosis.durationMs, openSsh: diagnosis.openSsh, fingerprints: diagnosis.fingerprints }, null, 2))
+                  const copied = await copyToClipboard(connectionReport(diagnosis, serverVersion, localOpenSsh))
                   setNotice(copied ? text(tt, 'diagCopied', '连接诊断已复制。') : text(tt, 'diagCopyFailed', '复制诊断失败。'))
                 },
-              }, text(tt, 'copyDiagnostics', '复制连接诊断')),
+              }, text(tt, 'copyDiagnostics', zh.copyDiagnostics)),
             ) : null,
             renderForm(),
             form === null ? h('details', { className: 'dsh-ssh-utilities' },
@@ -3737,20 +4449,28 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null,
                   onClick: () => backupInput.current?.click() }, text(tt, 'backupImport', zh.backupImport)),
               ),
+              h('label', null, h('input', { type: 'checkbox', checked: autoCopy,
+                onChange: event => {
+                  const enabled = event.target.checked
+                  setAutoCopy(enabled)
+                  try { localStorage.setItem('dsh.ssh-servers.auto-copy', enabled ? '1' : '0') } catch { /* Panel setting still applies. */ }
+                },
+              }), ' ', label('autoCopyPrompt')),
               h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null, onClick: () => void loadConfig() }, label('sshConfig')),
               configRows !== null ? h('div', { className: 'dsh-ssh-field' },
                 configRows.length ? null : h('p', null, label('sshEmpty')),
                 ...configRows.map((row, i) => {
-                  const duplicate = profiles.some(p => importTarget(p) === importTarget(row))
-                  const selected = configRows.filter(item => item.selected)
-                  const sameTarget = selected.some(item => item !== row && importTarget(item) === importTarget(row))
-                  return h('label', { key: row.name },
+                  const target = importTarget(row)
+                  const duplicate = profileTargets.has(target)
+                  const sameTarget = !row.selected && selectedTargets.has(target)
+                  return h('div', { key: row.name }, h('label', null,
                     h('input', { type: 'checkbox', checked: row.selected && !duplicate,
-                      disabled: busy !== null || duplicate || sameTarget || row.skipped.length > 0 || (!row.selected && profiles.length + selected.length >= MAX_PROFILES),
+                      disabled: busy !== null || duplicate || sameTarget || row.skipped.length > 0 || (!row.selected && profiles.length + selectedConfig.length >= MAX_PROFILES),
                       onChange: e => setConfigRows(configRows.map((item, n) => n === i ? { ...item, selected: e.target.checked } : item)),
-                    }), row.name, ' · ', row.username, '@', row.host, ':', row.port, ' · ', row.keyPath || label('sshNoKey'),
+                    }), shownAddress('import:' + row.name, row.name), ' · ', shownAddress('import:' + row.name, row.username), '@', shownAddress('import:' + row.name, row.host), ':', row.port, ' · ', row.keyPath || label('sshNoKey'),
                     row.skipped.length ? ' · ' + label('sshBlocked') + ' (' + row.skipped.join(', ') + ')' : '',
-                    duplicate ? ' · ' + label('sshExisting') : '')
+                    duplicate ? ' · ' + label('sshExisting') : '',
+                    row.proxyJump ? ' · ' + label('viaJump') + ' ' + shownAddress('import:' + row.name, row.proxyJump.host) : ''), addressEye('import:' + row.name))
                 }),
                 h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null || !configRows.some(row => row.selected),
                   onClick: () => void importConfig() }, label('sshApply')),
@@ -3760,7 +4480,7 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 h('p', { role: 'status' }, text(tt, 'backupPreview', zh.backupPreview)
                   .replace('{add}', accepted.length).replace('{duplicates}', importPreview.length - additions.length)
                   .replace('{overflow}', additions.length - accepted.length)),
-                accepted.length ? h('ul', null, accepted.map(({profile}) => h('li', { key: importTarget(profile) }, profile.name))) : null,
+                accepted.length ? h('ul', null, accepted.map(({profile}) => h('li', { key: importTarget(profile) }, shownAddress('backup:' + importTarget(profile), profile.name), addressEye('backup:' + importTarget(profile))))) : null,
                 h('div', { className: 'dsh-ssh-actions' },
                   h('button', { type: 'button', className: 'dsh-ssh-btn', disabled: busy !== null || !accepted.length,
                     onClick: applyImport }, text(tt, 'backupConfirm', zh.backupConfirm)),
@@ -3768,33 +4488,16 @@ For destructive operations (deleting files, changing system config, reboot/shutd
                 ),
               ) : null,
             ) : null,
-            profiles.length > 0 && form === null ? h('div', { className: 'dsh-ssh-field dsh-ssh-tools' },
-              h('input', {
-                type: 'search', value: hostQuery, onChange: event => setHostQuery(event.target.value),
-                'aria-label': text(tt, 'searchHosts', '搜索主机名称或分组'),
-                placeholder: text(tt, 'searchHosts', '搜索主机名称或分组'),
-              }),
-              groups.length ? h('select', {
-                value: selectedGroup, 'aria-label': text(tt, 'group', '分组'),
-                onChange: event => setHostGroup(event.target.value),
-              }, h('option', { value: '' }, text(tt, 'allGroups', '全部分组')),
-              ...groups.map(group => h('option', { key: group, value: group }, group))) : null,
-            ) : null,
             profiles.length === 0 && form === null
               ? h('div', { className: 'dsh-ssh-empty' },
                 h('strong', null, text(tt, 'emptyTitle', '还没有主机')),
                 h('span', null, text(tt, 'emptyBody', '添加一台SSH 服务。密码或密钥口令只保存在本机 DSH 凭据库。')),
-                h('div', { style: { marginTop: 10 } },
-                  h('button', {
-                    type: 'button', className: 'dsh-ssh-btn dsh-ssh-btn-primary', onClick: beginAdd,
-                  }, `+ ${text(tt, 'add', '添加主机')}`),
-                ),
               )
               : (form !== null
                 ? null
                 : visibleProfiles.length === 0
                   ? h('div', { className: 'dsh-ssh-empty', role: 'status' }, text(tt, 'noMatchingHosts', '没有匹配的主机'))
-                  : visibleProfiles.map(renderCard)),
+                  : h('div', { className: 'dsh-ssh-host-list' }, visibleProfiles.map(renderCard))),
             h('footer', { className: 'dsh-ssh-version dsh-ssh-note' },
               label('versionInfo').replace('{client}', CLIENT_VERSION).replace('{server}', serverVersion ?? (serverVersion === null ? label('versionUnknown') : '…')),
               serverVersion && serverVersion !== CLIENT_VERSION

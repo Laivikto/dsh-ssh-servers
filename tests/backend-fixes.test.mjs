@@ -15,7 +15,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, execFile } from 'node:child_process'
+import { createServer } from 'node:net'
+import { once } from 'node:events'
 
 import { __test__ as T } from '../index.js'
 
@@ -69,6 +71,105 @@ function fakeConnection({ hostId, host, control = 'agent', connectedAt = Date.no
 }
 
 afterEach(() => { T.connections.clear() })
+
+test('自检阶段区分指纹失败、跳板错误和交互密码未测', () => {
+  assert.deepEqual(T.probeStages('host-key-unknown', false, false), {
+    handshake: 'pass', fingerprint: 'fail', authentication: 'skip',
+  })
+  assert.deepEqual(T.probeStages('auth-failed', true, false), {
+    handshake: 'pass', fingerprint: 'pass', authentication: 'skip',
+  })
+  assert.deepEqual(T.probeStages('auth-failed', false, true), {
+    handshake: 'fail', fingerprint: 'skip', authentication: 'skip',
+  })
+})
+
+test('连接自检通过真实 OpenSSH 检查本机回环，握手失败时停止后续阶段', async t => {
+  const bin = IS_WIN ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe') : 'ssh'
+  try { execFileSync(bin, ['-V'], { stdio: 'ignore' }) } catch { t.skip('OpenSSH unavailable'); return }
+  let accepted = false
+  const listener = createServer(socket => { accepted = true; socket.destroy() })
+  listener.listen(0, '127.0.0.1')
+  await once(listener, 'listening')
+  try {
+    const hostId = 'h-localprobe'
+    const payload = {
+      host: '127.0.0.1', port: listener.address().port, username: 'test',
+      authMode: 'password', hostKeyPolicy: 'strict',
+    }
+    const res = fakeRes()
+    await T.connectionProbeHandler(fakeCtx(new Map([[T.recordKey(hostId), { kind: 'grant', payload }]])),
+      fakeReq({ hostId }), res)
+    assert.equal(accepted, true)
+    assert.deepEqual(res.body.stages, { dns: 'pass', handshake: 'fail', fingerprint: 'skip', authentication: 'skip' })
+    assert.doesNotMatch(JSON.stringify(res.body), /127\.0\.0\.1/u)
+  } finally {
+    listener.close()
+    await once(listener, 'close')
+  }
+})
+
+test('上传拒绝长度冲突与超过上限的声明', async () => {
+  for (const [size, contentLength, status, code] of [
+    [2, '1', 400, 'upload-size-mismatch'],
+    [32 * 1024 * 1024 + 1, undefined, 413, 'upload-size'],
+  ]) {
+    const meta = { hostId: 'h-transfer', directory: '/', name: 'test.txt', size }
+    const res = fakeRes()
+    await T.fsUploadHandler(fakeCtx(), fakeReq({}, {
+      'content-type': 'application/octet-stream',
+      'content-length': contentLength,
+      'x-dsh-ssh-upload': encodeURIComponent(JSON.stringify(meta)),
+    }), res)
+    assert.equal(res.status, status)
+    assert.equal(res.body.code, code)
+  }
+})
+
+test('上传进行中拒绝核验，下一项在上一项响应后可以立即进入', async () => {
+  const hostId = 'h-transfer'
+  const record = { host: '127.0.0.1', port: 22, username: 'root', authMode: 'key', keyPath: process.execPath }
+  const ctx = fakeCtx(new Map([[T.recordKey(hostId), { kind: 'grant', payload: record }]]))
+  T.connections.set('test', { ...fakeConnection({ hostId, host: record.host }), ...record })
+  const ready = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const meta = { hostId, directory: '/', name: 'test.txt' }
+  const req = (pause = false) => ({
+    ...fakeReq({}, {
+      'content-type': 'application/octet-stream',
+      ...(pause ? {} : { 'content-length': '1' }),
+      'x-dsh-ssh-upload': encodeURIComponent(JSON.stringify(pause ? { ...meta, size: 1 } : meta)),
+    }),
+    async *[Symbol.asyncIterator]() {
+      if (pause) {
+        ready.resolve()
+        await release.promise
+      }
+      yield Buffer.alloc(0)
+    },
+  })
+  const first = fakeRes()
+  const second = fakeRes()
+  let next
+  const end = first.end
+  first.end = function (body) {
+    end.call(this, body)
+    next = T.fsUploadHandler(ctx, req(), second)
+  }
+  const inFlight = T.fsUploadHandler(ctx, req(true), first)
+  try {
+    await Promise.race([ready.promise, inFlight.then(() => assert.fail('upload finished before reading the body'))])
+    const verify = fakeRes()
+    await T.fsUploadCheckHandler(ctx, fakeReq({ ...meta, verify: true }), verify)
+    assert.equal(verify.body.code, 'upload-busy')
+  } finally {
+    release.resolve()
+    await inFlight
+    await next
+  }
+  assert.equal(first.body.code, 'upload-failed')
+  assert.equal(second.body.code, 'upload-failed')
+})
 
 test('共享聊天按主机路由，断开及确认竞态均不会影响另一台主机', async () => {
   const sessionId = 'session-shared'
@@ -627,6 +728,15 @@ describe('登录判定', () => {
   })
 })
 
+test('JSON 接口接受字符集参数并拒绝其他媒体类型', async () => {
+  const valid = await T.readPostBody(fakeCtx(), fakeReq({}, { 'content-type': 'application/json; charset=utf-8' }), fakeRes())
+  assert.equal(valid.ok, true)
+  const res = fakeRes()
+  const invalid = await T.readPostBody(fakeCtx(), fakeReq({}, { 'content-type': 'application/jsonl' }), res)
+  assert.equal(invalid.ok, false)
+  assert.equal(res.status, 415)
+})
+
 test('OpenSSH 导入按顺序应用 Host 规则并标出不支持的别名', () => {
   const rows = T.parseOpenSshConfig([
     'Host prod db', ' HostName server.example', ' User first', ' Port=2200',
@@ -640,6 +750,47 @@ test('OpenSSH 导入按顺序应用 Host 规则并标出不支持的别名', () 
   assert.equal(rows[0].keyPath, path.join(os.homedir(), '.ssh/project key'))
   assert.throws(() => T.parseOpenSshConfig('Match exec placeholder', 'local'), /Match/)
   assert.deepEqual(T.parseOpenSshConfig('Include parts/*\nHost dev', 'local')[0].skipped, ['include'])
+})
+
+test('具名 ProxyJump 经导入解析，实际 OpenSSH 和 SFTP 到达回环跳板', { timeout: 8000 }, async t => {
+  const bin = IS_WIN ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe') : 'ssh'
+  try { execFileSync(bin, ['-V'], { stdio: 'ignore' }) } catch { t.skip('OpenSSH unavailable'); return }
+  const listener = createServer(socket => socket.destroy())
+  const received = once(listener, 'connection')
+  listener.listen(0, '127.0.0.1')
+  await once(listener, 'listening')
+  t.after(() => listener.close())
+  const port = listener.address().port
+  const rows = T.parseOpenSshConfig(
+    'Host project\n HostName project.invalid\n ProxyJump gateway\n'
+    + 'Host gateway\n HostName 127.0.0.1\n User jumpuser\n Port ' + port + '\n'
+    + 'Host multi\n ProxyJump gateway,other\nHost chained\n ProxyJump multi', 'dev')
+  assert.deepEqual(rows[0].proxyJump, { host: '127.0.0.1', port, username: 'jumpuser', keyPath: '', hostKeyPolicy: 'strict' })
+  assert.deepEqual(rows[0].skipped, [])
+  assert.deepEqual(rows[2].skipped, ['proxyjump'])
+  assert.deepEqual(rows[3].skipped, ['proxyjump'])
+  const config = await T.createSshConfig(rows[0].proxyJump)
+  t.after(config.cleanup)
+  const ssh = new Promise((resolve, reject) => {
+    execFile(bin, ['-F', config.path, '-J', 'dsh-managed-proxy-jump',
+      '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=3', '--', 'project.invalid'], { timeout: 5000 },
+    (error, stdout, stderr) => {
+      if (!error) reject(Error('Unexpected SSH authentication success'))
+      else resolve(stderr)
+    })
+  })
+  const first = await Promise.race([received.then(() => 'jump'), ssh])
+  assert.equal(first, 'jump')
+  await ssh
+  const sftp = IS_WIN ? path.join(path.dirname(bin), 'sftp.exe') : 'sftp'
+  const reachedBySftp = once(listener, 'connection')
+  const transfer = new Promise(resolve => {
+    execFile(sftp, ['-F', config.path, '-o', 'ProxyJump=dsh-managed-proxy-jump',
+      '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=3', 'project.invalid'], { timeout: 5000 },
+    (error, stdout, stderr) => resolve(error ? stderr || error.message : stdout))
+  })
+  assert.equal(await Promise.race([reachedBySftp.then(() => 'jump'), transfer]), 'jump')
+  await transfer
 })
 
 test('连接完成前切换项目目录或准备 tmux，失败时保留旧连接', async () => {

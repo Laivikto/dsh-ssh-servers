@@ -25,16 +25,18 @@ For a named profile, add `--profile desktop` before `plugin`, replacing `desktop
 The package declares DSH `0.2.2-rc.1` or later and Node.js `22.13.0` or later. Use system OpenSSH 7.6 or later. On Windows and macOS, the DSH Desktop file picker helps locate a private key.
 
 1. Click the **SSH** icon in the chat toolbar and add a host. Enter its address, port and username, then choose a local private key or password authentication.
-2. Choose a host-key policy and connect. The host card shows the connection state and copies an inspection prompt to the clipboard.
+2. Choose a host-key policy and connect. The host card shows the connection state and offers a button to copy the inspection prompt. Automatic copying can be enabled in the backup and restore section.
 3. Choose **Open new chat** when you are ready. To resume an existing chat, return to it first and choose **Reconnect in this chat**.
 
 ## Working with servers
 
 ### Import an OpenSSH configuration
 
-The importer reads the current user's `~/.ssh/config` (on Windows, `%USERPROFILE%\.ssh\config`). It recognizes named `Host` aliases, matching wildcard defaults, `HostName`, `Port`, `User` and one `IdentityFile`. The preview flags aliases that depend on unsupported directives such as `ProxyJump` or `Include`. Configure those hosts manually, including configurations that use `Match`. If an imported host has no key path, edit it to add one or choose password authentication. Imported profiles default to strict host-key checking unless the config explicitly requests `accept-new`.
+The importer reads the current user's `~/.ssh/config` (on Windows, `%USERPROFILE%\.ssh\config`). It recognizes named `Host` aliases, matching wildcard defaults, `HostName`, `Port`, `User` and one `IdentityFile`. `ProxyJump` can reference one named host from the same file. Jump hosts use public-key authentication. Add passphrase-protected jump host keys to `ssh-agent` first. The preview flags inline destinations, multiple hops, `ProxyCommand`, and `Include`. Add configurations using `Match` manually. If an imported host has no key path, edit it to add one or choose password authentication. Imported profiles default to strict host-key checking unless the config explicitly requests `accept-new`.
 
 ### Reopen a project or a terminal
+
+The host card lists the five most recent remote project directories. Resume the last chat for a directory or start a new one there.
 
 In a project chat, the SSH toolbar shows the host and starting directory. Reconnecting from that chat enters the same directory again. If you change directories manually, the toolbar keeps showing the starting path.
 
@@ -49,17 +51,28 @@ Select two or more hosts and open a shared chat. Save frequently used selections
 | Feature | What it covers |
 | --- | --- |
 | Remote files | Browse, preview and download through a separate SSH channel. Save frequently used directories. Compare UTF-8 files up to 256 KiB with a local file or another file on the same host. |
-| SFTP upload | Check the destination, confirm each file, and choose whether to rename or replace it. The limit is 32 MB per file and 20 files per batch. |
+| File transfer queues | Download files in order, batch upload files without conflicts, and retry failures. Rename or confirm replacement when a destination exists. Check the destination after an interrupted upload and compare SHA-256 when available. Uploads are limited to 32 MB per file and 20 files per batch. |
 | Linux diagnostics | Capture filesystem, memory, load and systemd service or timer status. Add optional loopback HTTP and JSON checks. Copy a diagnostic summary from the panel. |
-| Resource trends | Enable sampling per host and choose 5 s, 10 s, 30 s, 1 min or 5 min. Samples are taken while connected with the sidebar open and retained for up to 24 hours. |
+| Resource trends | Enable sampling per host and choose 5 s, 10 s, 30 s, 1 min or 5 min. Samples are taken while connected with the sidebar open and retained for up to 24 hours. Charts update as samples arrive, and history is saved roughly once per minute and when sampling stops. |
 | Host organization | Search, group and pin hosts. Back up profiles and favorites, review recent activity, and restore the sidebar width. |
 
 Remote files, transfers and snapshots use key authentication. Add passphrase-protected keys to `ssh-agent` for these operations. Uploads also require a local OpenSSH `sftp` client, a remote SFTP subsystem and permission to write to the destination.
 
+Queues live in the current SSH panel. Select files again after disconnecting or reloading the panel. Pending upload results can still be checked when reopening the file browser.
+
+- **Recent files and folders** keeps the last eight entries per host. Find text in previews, step through matches, and see the current line number.
+- Pausing the queue lets the active transfer finish. Resume the queue to start pending work, clear completed items, or retry all failures.
+- **Run connection check** in host management reports DNS, handshake, host key, and authentication. The check requires trusted host keys. Password authentication remains interactive.
+- Set disk and memory limits and systemd service alerts in inspection settings. Host cards update when you capture a snapshot or enable resource tracking.
+
+After a connection failure, **Copy redacted diagnostics** copies plugin and OpenSSH versions, failure stage, error code, and elapsed time. Host addresses, user details, key paths, and fingerprints stay out of the report.
+
 ## Credentials and permissions
 
+Host cards, remote files, edit forms, and import previews hide full IP addresses by default. Use the eye button to reveal them. Native terminal output and explicitly copied or exported data can contain the connection address.
+
 - Passwords and key passphrases are stored in the local DSH credential store. The system OpenSSH client reads the private-key file. Configuration backups contain host profiles and favorites. Set up credentials separately on each device.
-- Strict host-key checking requires a verified entry in `known_hosts`. With first-use trust, verify the server fingerprint before relying on the connection. IPv4 and IPv6 addresses are masked in the panel by default.
+- Strict host-key checking requires a verified entry in `known_hosts`. With first-use trust, verify the server fingerprint before relying on the connection.
 - Each chat command sent through the plugin requires confirmation. Read-only mode blocks plugin uploads and chat commands. Other tools in the conversation follow DSH's own permissions.
 - Complete interactive SSH authentication in the terminal. If you take over a terminal by typing manually, reconnect from the panel before using chat commands again.
 

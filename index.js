@@ -9,7 +9,7 @@
  */
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { execFile, spawn } from 'node:child_process'
-import { mkdtemp, open, readdir as readdirAsync, rm, rmdir, stat as statAsync } from 'node:fs/promises'
+import { mkdtemp, writeFile, open, readdir as readdirAsync, rm, rmdir, stat as statAsync } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { homedir, tmpdir, userInfo } from 'node:os'
@@ -22,6 +22,7 @@ const pluginVersion = JSON.parse(readFileSync(new URL('./package.json', import.m
 const RECORD_SCOPE = 'ssh-servers'
 const MAX_BODY_BYTES = 64 * 1024
 const MAX_UPLOAD_BYTES = 32 * 1024 * 1024
+const connectionProbes = new Set()
 const CONNECT_TIMEOUT_MS = 32_000
 
 const HOST_PATTERN = /^[A-Za-z0-9._:[][A-Za-z0-9._:[\]-]{0,252}$/u
@@ -36,7 +37,7 @@ const sessionGuards = new Map()
 const pendingTerminals = new Map()
 const pendingConnects = new Map()
 /** 同一 Session 的并发连接互斥。 */
-const connectLocks = new Set()
+const connectLocks = new Map()
 const uploads = new Set()
 
 /** Host 插件不应在激活时读任何私钥内容；这里只做路径检查。 */
@@ -190,12 +191,47 @@ function recordKey(hostId) {
   return `${RECORD_SCOPE}/${hostId}`
 }
 
+const JUMP_ALIAS = 'dsh-managed-proxy-jump'
+
+function normalizeProxyJump(value) {
+  const host = normalizeHost(value?.host)
+  const port = normalizePort(value?.port)
+  const username = value?.username
+  const keyPath = value?.keyPath ? normalizeKeyPath(value.keyPath) : ''
+  if (!host || !port || typeof username !== 'string' || !USER_PATTERN.test(username)
+    || keyPath === undefined || /["%$\x00-\x1f\x7f]/u.test(keyPath)) return undefined
+  if (!['strict', 'accept-new'].includes(value.hostKeyPolicy)) return undefined
+  return { host, port, username, keyPath, hostKeyPolicy: value.hostKeyPolicy }
+}
+
+async function createSshConfig(proxyJump, probe = false) {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-ssh-jump-'))
+  const path = join(dir, 'config')
+  const cleanup = () => rm(dir, { recursive: true, force: true }).catch(() => {})
+  const identity = proxyJump.keyPath
+    ? '  IdentitiesOnly yes\n  IdentityFile "' + (process.platform === 'win32' ? proxyJump.keyPath.replaceAll('\\', '/') : proxyJump.keyPath.replaceAll('\\', '\\\\')) + '"\n'
+    : ''
+  try {
+    await writeFile(path, 'Host ' + JUMP_ALIAS + '\n'
+      + '  HostName ' + proxyJump.host + '\n  Port ' + proxyJump.port + '\n  User ' + proxyJump.username + '\n'
+      + '  BatchMode yes\n  PreferredAuthentications publickey\n  ForwardAgent no\n  ConnectTimeout 10\n'
+      + '  StrictHostKeyChecking ' + (probe || proxyJump.hostKeyPolicy === 'strict' ? 'yes' : 'accept-new') + '\n'
+      + (probe ? '  UpdateHostKeys no\n' : '') + identity,
+    { mode: 0o600 })
+    return { path, cleanup }
+  } catch (error) {
+    await cleanup()
+    throw error
+  }
+}
+
 function bindingOf(value) {
   return {
     host: normalizeHost(value?.host),
     port: normalizePort(value?.port),
     username: typeof value?.username === 'string' ? value.username.trim() : undefined,
     authMode: normalizeAuthMode(value?.authMode),
+    ...(value?.proxyJump === undefined ? {} : { proxyJump: normalizeProxyJump(value.proxyJump) }),
   }
 }
 
@@ -204,6 +240,7 @@ function sameBinding(a, b) {
     && a.port === b.port
     && a.username === b.username
     && a.authMode === b.authMode
+    && JSON.stringify(a.proxyJump) === JSON.stringify(b.proxyJump)
 }
 
 function isJsonObject(value) {
@@ -270,12 +307,12 @@ async function readJson(req) {
   const chunks = []
   let size = 0
   for await (const chunk of req) {
-    const buffer = Buffer.from(chunk)
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
     size += buffer.length
     if (size > MAX_BODY_BYTES) throw new Error('body-too-large')
     chunks.push(buffer)
   }
-  const text = Buffer.concat(chunks).toString('utf8')
+  const text = (chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, size)).toString('utf8')
   if (text === '') return null
   try {
     const parsed = JSON.parse(text)
@@ -300,7 +337,7 @@ async function readPostBody(ctx, req, res) {
   }
   if (!guard(ctx, req, res)) return { ok: false }
   const contentType = String(req.headers['content-type'] ?? '').toLowerCase()
-  if (!contentType.startsWith('application/json')) {
+  if (contentType.split(';', 1)[0].trim() !== 'application/json') {
     writeJson(res, 415, { ok: false, code: 'json-required', message: msg('请求必须是 JSON。', 'The request must be JSON.') })
     return { ok: false }
   }
@@ -487,12 +524,17 @@ function parseOpenSshConfig(source, defaultUser) {
   const rules = blocks.map(({ patterns, options }) => ({
     patterns: patterns.map(pattern => ({ negative: pattern.startsWith('!'), glob: pattern.replace(/^!/u, '').toLowerCase() })), options,
   }))
-  return [...aliases].map(name => {
+  const rows = [...aliases].map(name => {
     const values = new Map()
     const skipped = new Set()
     for (const { patterns, options } of rules) {
-      const matches = patterns.filter(({glob}) => matchesHostPattern(name, glob))
-      if (!matches.length || matches.some(({negative}) => negative)) continue
+      let included = false
+      for (const { glob, negative } of patterns) {
+        if (!matchesHostPattern(name, glob)) continue
+        included = !negative
+        if (negative) break
+      }
+      if (!included) continue
       for (const [key, value] of options) {
         if (['hostname','user','port','identityfile','stricthostkeychecking','proxyjump','proxycommand'].includes(key)) {
           if (key === 'identityfile' && values.has(key)) skipped.add(key)
@@ -511,7 +553,16 @@ function parseOpenSshConfig(source, defaultUser) {
     const policy = values.get('stricthostkeychecking')?.toLowerCase()
     if (policy && !['yes','accept-new','ask'].includes(policy)) skipped.add('stricthostkeychecking')
     if (!host || !port || !USER_PATTERN.test(username)) skipped.add('HostName/User/Port')
-    return { name, host, port, username, keyPath: keyPath ?? '', hostKeyPolicy: policy === 'accept-new' ? 'accept-new' : 'strict', skipped: [...skipped] }
+    return { name, host, port, username, keyPath: keyPath ?? '', hostKeyPolicy: policy === 'accept-new' ? 'accept-new' : 'strict', skipped: [...skipped], jumpName: values.get('proxyjump')?.toLowerCase() }
+  })
+  const byAlias = new Map(rows.map(row => [row.name, row]))
+  return rows.map(({jumpName, ...row}) => {
+    const jump = byAlias.get(jumpName)
+    if (!jump || jump.name === row.name || jump.skipped.length || row.host?.toLowerCase() === JUMP_ALIAS
+      || (jump.jumpName && jump.jumpName !== 'none') || !row.skipped.includes('proxyjump')) return row
+    const proxyJump = normalizeProxyJump(jump)
+    if (!proxyJump) return row
+    return { ...row, proxyJump, skipped: row.skipped.filter(key => key !== 'proxyjump') }
   })
 }
 
@@ -529,12 +580,13 @@ async function sshConfigHandler(ctx, req, res) {
   } finally { await file?.close() }
 }
 
-function buildSshCommand({ shellName, host, port, username, authMode, hostKeyPolicy }) {
+function buildSshCommand({ shellName, host, port, username, authMode, hostKeyPolicy, configPath }) {
   const quote = shellQuoteFactory(shellName)
   const emptyConfig = process.platform === 'win32' ? 'NUL' : '/dev/null'
   // VERBOSE 与 -v（DEBUG1）同样输出 "Authenticated to ..." 用于判定登录成功，
   // 但不会打印 debug1: Will attempt key: <私钥路径>，避免私钥路径进入屏幕与 AI 上下文。
-  const parts = [sshInvocation(shellName), '-o', 'LogLevel=VERBOSE', '-F', emptyConfig]
+  const parts = [sshInvocation(shellName), '-o', 'LogLevel=VERBOSE', '-F', configPath ? (process.platform !== 'win32' ? '"$DSH_SSH_CONFIG"'
+    : isCmdShell(shellName) ? '"%DSH_SSH_CONFIG%"' : '"$env:DSH_SSH_CONFIG"') : emptyConfig]
   const option = (name, value) => {
     parts.push(name, quote(value))
   }
@@ -544,8 +596,11 @@ function buildSshCommand({ shellName, host, port, username, authMode, hostKeyPol
   option('-o', 'ServerAliveInterval=30')
   option('-o', 'ServerAliveCountMax=3')
   option('-o', 'NumberOfPasswordPrompts=1')
-  option('-o', 'ProxyCommand=none')
-  option('-o', 'ProxyJump=none')
+  if (configPath) option('-J', JUMP_ALIAS)
+  else {
+    option('-o', 'ProxyCommand=none')
+    option('-o', 'ProxyJump=none')
+  }
   option('-o', 'PermitLocalCommand=no')
   option('-o', 'RemoteCommand=none')
   // 不再传 KnownHostsCommand=none：该选项 OpenSSH 8.5 才有，旧版 ssh（Windows 10 自带 8.1、
@@ -789,10 +844,11 @@ async function connectHandler(ctx, req, res) {
   if (connectLocks.has(sessionId) || pendingConnects.has(hostId)) {
     return writeJson(res, 409, { ok: false, code: 'connect-busy', message: msg("该聊天已有连接正在进行，请等待完成。", "A connection is already in progress for this chat; wait for it to finish.") })
   }
-  connectLocks.add(sessionId)
   const attempt = { id: body.attemptId, cancelled: false, terminal: undefined }
+  connectLocks.set(sessionId, attempt)
   pendingConnects.set(hostId, attempt)
   let keepTerminal = false
+  let sshConfig
   try {
     const active = body.offlineOnly === true ? latestHostConnection(hostId) : undefined
     if (active !== undefined && describeConnection(active).alive) {
@@ -803,6 +859,9 @@ async function connectHandler(ctx, req, res) {
       return writeJson(res, 409, { ok: false, code: 'credential-missing', message: msg("该服务器还没有保存连接配置，请先保存。", "No connection profile saved for this server. Save it first.") })
     }
     const requested = bindingOf(body)
+    if ((body.proxyJump !== undefined && !requested.proxyJump) || (record.proxyJump !== undefined && !normalizeProxyJump(record.proxyJump))) {
+      return writeJson(res, 400, { ok: false, code: 'invalid-proxy-jump', message: msg('单跳跳板机配置无效。', 'Invalid single-hop jump host configuration.') })
+    }
     if (requested.host === undefined || requested.port === undefined || requested.username === undefined || requested.authMode === undefined) {
       return writeJson(res, 400, { ok: false, code: 'invalid-binding', message: msg("连接目标参数无效。", "Invalid connection target parameters.") })
     }
@@ -832,9 +891,15 @@ async function connectHandler(ctx, req, res) {
     const key = connectionKey(agent.id, hostId)
     const previous = connections.get(key)
     if (attempt.cancelled) return writeJson(res, 409, changedConnection())
+    if (stored.proxyJump) sshConfig = await createSshConfig(stored.proxyJump)
+    if (attempt.cancelled) return writeJson(res, 409, changedConnection())
+    const env = {
+      ...(sshConfig ? { DSH_SSH_CONFIG: sshConfig.path } : {}),
+      ...(requested.authMode === 'key' ? { DSH_SSH_KEY_PATH: normalizeKeyPath(record.keyPath) } : {}),
+    }
     const terminal = await openSessionTerminal(ctx, agent, {
       name: record.name ?? body.name,
-      ...(requested.authMode === 'key' ? { env: { DSH_SSH_KEY_PATH: normalizeKeyPath(record.keyPath) } } : {}),
+      ...(Object.keys(env).length ? { env } : {}),
     })
     attempt.terminal = terminal
     if (attempt.cancelled) return writeJson(res, 409, changedConnection())
@@ -846,11 +911,9 @@ async function connectHandler(ctx, req, res) {
     pendingTerminals.set(terminal, { sessionId, hostId })
     const shellName = terminal.info?.shell?.name ?? ''
     const command = buildSshCommand({
+      configPath: sshConfig?.path,
       shellName,
-      host: requested.host,
-      port: requested.port,
-      username: requested.username,
-      authMode: requested.authMode,
+      ...requested,
       hostKeyPolicy: normalizeHostKeyPolicy(record.hostKeyPolicy),
     })
     await sleep(350)
@@ -914,6 +977,7 @@ async function connectHandler(ctx, req, res) {
       hostId,
       tmux,
       projectPath,
+      proxyJump: stored.proxyJump,
       name: safeName(latest.name ?? body.name),
       host: requested.host,
       port: requested.port,
@@ -981,8 +1045,9 @@ async function connectHandler(ctx, req, res) {
       pendingTerminals.delete(attempt.terminal)
       closeAgentTerminal(attempt.terminal)
     }
-    pendingConnects.delete(hostId)
-    connectLocks.delete(sessionId)
+    if (pendingConnects.get(hostId) === attempt) pendingConnects.delete(hostId)
+    if (connectLocks.get(sessionId) === attempt) connectLocks.delete(sessionId)
+    await sshConfig?.cleanup()
   }
 }
 
@@ -1067,6 +1132,9 @@ async function saveCredentialHandler(ctx, req, res) {
     }
     if (!USER_PATTERN.test(binding.username)) {
       return writeJson(res, 400, { ok: false, code: 'invalid-username', message: msg("用户名只能包含字母、数字、点、下划线和连字符。", "Usernames may contain only letters, digits, dots, underscores, and hyphens.") })
+    }
+    if (body.proxyJump !== undefined && (!binding.proxyJump || binding.host.toLowerCase() === JUMP_ALIAS)) {
+      return writeJson(res, 400, { ok: false, code: 'invalid-proxy-jump', message: msg('单跳跳板机配置无效。', 'Invalid single-hop jump host configuration.') })
     }
     const keyPath = normalizeKeyPath(body.keyPath)
     if (binding.authMode === 'key' && keyPath === undefined) {
@@ -1242,7 +1310,14 @@ function looksNonPosixRemote(stderr) {
   return /is not recognized as an internal or external command|CommandNotFoundException|不是内部或外部命令|The term 'sh' is not recognized/iu.test(String(stderr ?? ''))
 }
 
-function execRemote(target, command, options = {}) {
+async function execRemote(target, command, options = {}) {
+  const config = target.proxyJump && await createSshConfig(target.proxyJump, options.probe === true)
+  try {
+    return await execRemoteProcess(target, command, options, config?.path)
+  } finally { await config?.cleanup() }
+}
+
+function execRemoteProcess(target, command, options, configPath) {
   if (process.platform === 'win32' && !isAbsolute(SSH_BIN)) {
     return Promise.reject(new Error(msg('未找到系统 OpenSSH 客户端。请先启用 Windows 的 OpenSSH 客户端。', 'System OpenSSH was not found. Enable the Windows OpenSSH Client first.')))
   }
@@ -1253,7 +1328,7 @@ function execRemote(target, command, options = {}) {
   const say = (zh, en) => (lang === 'en' ? en : zh)
 
   return new Promise((resolve, reject) => {
-    const args = ['-F', process.platform === 'win32' ? 'NUL' : '/dev/null']
+    const args = ['-F', configPath ?? (process.platform === 'win32' ? 'NUL' : '/dev/null')]
     args.push('-p', String(target.port))
     args.push('-l', String(target.username))
     args.push('-o', 'ConnectTimeout=10')
@@ -1263,11 +1338,15 @@ function execRemote(target, command, options = {}) {
     args.push('-o', `StrictHostKeyChecking=${target.hostKeyPolicy === 'strict' ? 'yes' : 'accept-new'}`)
     args.push('-o', 'BatchMode=yes')
     args.push('-T')
-    args.push('-o', 'ProxyCommand=none')
-    args.push('-o', 'ProxyJump=none')
+    if (configPath) args.push('-J', JUMP_ALIAS)
+    else args.push('-o', 'ProxyCommand=none', '-o', 'ProxyJump=none')
     args.push('-o', 'PermitLocalCommand=no')
     args.push('-o', 'PreferredAuthentications=publickey')
     args.push('-o', 'IdentitiesOnly=yes')
+    if (options.probe === true) {
+      args.push('-o', 'UpdateHostKeys=no', '-o', 'ClearAllForwardings=yes')
+      if (options.skipAuthentication) args.push('-o', 'PubkeyAuthentication=no')
+    }
 
     if (target.keyPath) args.push('-i', target.keyPath)
     // `--` 结束选项解析：主机名虽已白名单校验（不允许以 - 开头），这里再加一道保险。
@@ -1306,7 +1385,9 @@ function execRemote(target, command, options = {}) {
       // SIGTERM 可能被忽略（例如卡在内核 IO），先温和再强制
       try { child.kill('SIGTERM') } catch { /* 已退出 */ }
       setTimeout(() => { try { child.kill('SIGKILL') } catch { /* 已退出 */ } }, 1000).unref?.()
-      finish(reject, new Error(say(`远端命令超时（${Math.round(timeoutMs / 1000)} 秒）。`, `Remote command timed out (${Math.round(timeoutMs / 1000)} s).`)))
+      const error = new Error(say(`远端命令超时（${Math.round(timeoutMs / 1000)} 秒）。`, `Remote command timed out (${Math.round(timeoutMs / 1000)} s).`))
+      if (options.probe === true) error.probeCode = 'network-unreachable'
+      finish(reject, error)
     }, timeoutMs)
     timer.unref?.()
 
@@ -1332,6 +1413,11 @@ function execRemote(target, command, options = {}) {
         return
       }
       const stderr = Buffer.concat(errChunks).toString('utf8').trim()
+      if (options.probe === true) {
+        const code = connectionDiagnosis(stderr, say)?.code ?? 'request-failed'
+        finish(reject, Object.assign(new Error(code), { probeCode: code }))
+        return
+      }
       // BatchMode 下带口令的私钥会失败：把 ssh 的原始英文 stderr 翻译成可操作的提示。
       if (/permission denied \(publickey[^)]*\)/iu.test(stderr) || (code === 255 && /publickey/iu.test(stderr))) {
         const agentHint = process.platform === 'win32'
@@ -1374,7 +1460,9 @@ function buildExecTarget(record) {
     port,
     username,
     hostKeyPolicy: record.hostKeyPolicy === 'strict' ? 'strict' : 'accept-new',
+    ...(record.proxyJump ? { proxyJump: normalizeProxyJump(record.proxyJump) } : {}),
   }
+  if (record.proxyJump && (!target.proxyJump || host.toLowerCase() === JUMP_ALIAS)) return undefined
   if (record.authMode === 'key') {
     const keyPath = normalizeKeyPath(record.keyPath)
     if (keyPath === undefined) return undefined
@@ -1944,15 +2032,23 @@ async function fsDownloadRawHandler(ctx, req, res) {
   }
 }
 
-function sftpBatch(target, directory, batch) {
+async function sftpBatch(target, directory, batch) {
+  const config = target.proxyJump && await createSshConfig(target.proxyJump)
+  try {
+    return await sftpBatchProcess(target, directory, batch, config?.path)
+  } finally { await config?.cleanup() }
+}
+
+function sftpBatchProcess(target, directory, batch, configPath) {
   const binary = join(dirname(SSH_BIN), process.platform === 'win32' ? 'sftp.exe' : 'sftp')
   if (!isAbsolute(SSH_BIN) || !existsSync(binary)) {
     throw new Error(msg('找不到系统 OpenSSH SFTP 客户端。', 'System OpenSSH SFTP client is unavailable.'))
   }
   const host = isIP(target.host) === 6 ? `[${target.host}]` : target.host
-  const args = ['-q', '-b', '-', '-S', SSH_BIN, '-F', process.platform === 'win32' ? 'NUL' : '/dev/null',
+  const args = ['-q', '-b', '-', '-S', SSH_BIN, '-F', configPath ?? (process.platform === 'win32' ? 'NUL' : '/dev/null'),
     '-P', String(target.port), '-i', target.keyPath, '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
-    '-o', 'PreferredAuthentications=publickey', '-o', 'ProxyCommand=none', '-o', 'ProxyJump=none',
+    '-o', 'PreferredAuthentications=publickey',
+    ...(configPath ? ['-o', 'ProxyJump=' + JUMP_ALIAS] : ['-o', 'ProxyCommand=none', '-o', 'ProxyJump=none']),
     '-o', 'PermitLocalCommand=no', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=15',
     '-o', `StrictHostKeyChecking=${target.hostKeyPolicy === 'strict' ? 'yes' : 'accept-new'}`, `${target.username}@${host}`]
   return new Promise((resolve, reject) => {
@@ -2055,6 +2151,7 @@ async function fsUploadCheckHandler(ctx, req, res) {
   }
   const connection = requireLiveHost(res, hostId)
   if (connection === undefined) return
+  if (parsed.body.verify === true && uploads.has(hostId)) return uploadBusy(res)
   const resolved = await resolveFsTarget(ctx, res, hostId)
   if (!resolved.ok) return
   if (latestHostConnection(hostId) !== connection || !sameBinding(bindingOf(connection), bindingOf(resolved.record))) {
@@ -2063,6 +2160,7 @@ async function fsUploadCheckHandler(ctx, req, res) {
   try {
     const result = parseUploadCheck(await execRemote(resolved.target, uploadCheckCommand(destination, parsed.body.verify === true, parsed.body.verify === true ? parsed.body.hashSize : undefined), { timeoutMs: 12_000, maxBytes: 8192 }))
     if (latestHostConnection(hostId) !== connection) return writeJson(res, 409, changedConnection())
+    if (parsed.body.verify === true && uploads.has(hostId)) return uploadBusy(res)
     if (result?.code === 'upload-dir-unavailable') return writeJson(res, 409, { ok: false, code: result.code, message: parsed.body.verify === true ? msg('无法访问目标目录。', 'The destination directory is inaccessible.') : msg('目标目录不存在或不可写。', 'The destination directory is missing or not writable.') })
     if (result?.code === 'upload-target-unsupported') return writeJson(res, 409, { ok: false, code: result.code, message: msg('同名目录或链接已存在，请更换文件名。', 'A directory or link has that name. Choose a different file name.') })
     if (result !== undefined) return writeJson(res, 200, { ok: true, path: destination, ...result })
@@ -2084,18 +2182,23 @@ async function fsUploadHandler(ctx, req, res) {
     return writeJson(res, 400, { ok: false, code: 'invalid-upload-path', message: msg('上传目标无效。请确认目录和文件名。', 'Invalid destination. Check the directory and file name.') })
   }
   const length = req.headers['content-length']
-  const size = typeof length === 'string' && /^\d+$/u.test(length) ? Number(length) : -1
-  if (size < 0 || size > MAX_UPLOAD_BYTES) {
-    return writeJson(res, size < 0 ? 411 : 413, { ok: false, code: 'upload-size', message: msg('上传需要已知文件大小，每个文件最多 32 MB。', 'Uploads need a known file size and are limited to 32 MB per file.') })
+  const contentSize = typeof length === 'string' && /^\d+$/u.test(length) ? Number(length) : undefined
+  const size = meta.size ?? contentSize
+  if (!Number.isSafeInteger(size) || size < 0 || size > MAX_UPLOAD_BYTES) {
+    return writeJson(res, size > MAX_UPLOAD_BYTES ? 413 : 411, { ok: false, code: 'upload-size', message: msg('上传需要已知文件大小，每个文件最多 32 MB。', 'Uploads need a known file size and are limited to 32 MB per file.') })
+  }
+  if (contentSize !== undefined && contentSize !== size) {
+    return writeJson(res, 400, { ok: false, code: 'upload-size-mismatch', message: msg('请求长度与声明的文件大小不一致。', 'The request length does not match the declared file size.') })
   }
   const connection = requireLiveHost(res, hostId)
   if (connection === undefined) return
-  if (uploads.has(hostId) || uploads.size >= 3) return writeJson(res, 409, { ok: false, code: 'upload-busy', message: msg('已有上传在进行，请稍后重试。', 'An upload is in progress. Try again when it finishes.') })
+  if (uploads.has(hostId) || uploads.size >= 3) return uploadBusy(res)
   uploads.add(hostId)
   let directory
   let temporaryRemote
   let target
   let finalWriteStarted = false
+  let respond
   try {
     const resolved = await resolveFsTarget(ctx, res, hostId)
     if (!resolved.ok) return
@@ -2119,9 +2222,13 @@ async function fsUploadHandler(ctx, req, res) {
     const check = meta.overwrite === true ? ':' : `if [ -e ${dest} ] || [ -L ${dest} ]; then printf '%s\\n' __DSH_UPLOAD_EXISTS__; exit 0; fi`
     const setup = await execRemote(target, `if [ -L ${dest} ] || { [ -e ${dest} ] && [ ! -f ${dest} ]; }; then printf '%s\\n' __DSH_UPLOAD_DIRECTORY__; exit 0; fi; ${check}; umask 077; mkdir ${posixQuote(staging)}`)
     if (setup.split(/\r?\n/u).includes('__DSH_UPLOAD_DIRECTORY__')) {
-      return writeJson(res, 409, { ok: false, code: 'upload-target-unsupported', message: msg('同名目录或链接已存在，请更换文件名。', 'A directory or link has that name. Choose a different file name.') })
+      respond = () => writeJson(res, 409, { ok: false, code: 'upload-target-unsupported', message: msg('同名目录或链接已存在，请更换文件名。', 'A directory or link has that name. Choose a different file name.') })
+      return
     }
-    if (setup.split(/\r?\n/u).includes('__DSH_UPLOAD_EXISTS__')) return uploadConflict(res)
+    if (setup.split(/\r?\n/u).includes('__DSH_UPLOAD_EXISTS__')) {
+      respond = () => uploadConflict(res)
+      return
+    }
     temporaryRemote = staging
     const payload = `${staging}/payload`
     await sftpBatch(target, directory, `put payload ${sftpPath(payload)}`)
@@ -2132,13 +2239,14 @@ async function fsUploadHandler(ctx, req, res) {
     } else {
       const out = await execRemote(target, `if link ${posixQuote(payload)} ${dest} 2>/dev/null; then printf '%s\\n' __DSH_UPLOAD_OK__; elif [ -e ${dest} ] || [ -L ${dest} ]; then printf '%s\\n' __DSH_UPLOAD_EXISTS__; else exit 1; fi`)
       if (out.split(/\r?\n/u).includes('__DSH_UPLOAD_EXISTS__')) {
-        return uploadConflict(res)
+        respond = () => uploadConflict(res)
+        return
       }
       if (!out.split(/\r?\n/u).includes('__DSH_UPLOAD_OK__')) throw new Error(msg('服务器没有确认保存文件。请刷新目录查看。', 'The server did not confirm the write. Refresh the directory to check.'))
     }
-    return writeJson(res, 200, { ok: true, path: destination, size })
+    respond = () => writeJson(res, 200, { ok: true, path: destination, size })
   } catch (error) {
-    if (!res.destroyed) return writeJson(res, 409, { ok: false, code: finalWriteStarted ? 'upload-result-unknown' : 'upload-failed', message: error.message })
+    respond = () => writeJson(res, 409, { ok: false, code: finalWriteStarted ? 'upload-result-unknown' : 'upload-failed', message: error.message })
   } finally {
     if (temporaryRemote !== undefined) {
       await execRemote(target, `rm -f ${posixQuote(`${temporaryRemote}/payload`)}; rmdir ${posixQuote(temporaryRemote)}`, { timeoutMs: 8_000 }).catch(() => {})
@@ -2148,7 +2256,12 @@ async function fsUploadHandler(ctx, req, res) {
       await rmdir(directory).catch(() => {})
     }
     uploads.delete(hostId)
+    if (!res.destroyed) respond?.()
   }
+}
+
+function uploadBusy(res) {
+  return writeJson(res, 409, { ok: false, code: 'upload-busy', message: msg('已有上传在进行，请稍后重试。', 'An upload is in progress. Try again when it finishes.') })
 }
 
 function uploadConflict(res) {
@@ -2265,7 +2378,7 @@ function parseDiagnostics(output, services, timers, httpPort, reportPath, httpPa
 async function snapshotHandler(ctx, req, res) {
   const parsed = await readPostBody(ctx, req, res)
   if (!parsed.ok) return
-  const { hostId, sessionId, services = [], timers = [], httpPort, httpPath = '/', reportPath } = parsed.body
+  const { hostId, sessionId, services = [], timers = [], httpPort, httpPath = '/', reportPath, metricsOnly } = parsed.body
   if (typeof hostId !== 'string' || !ID_PATTERN.test(hostId) || !Array.isArray(services) || services.length > 8
     || services.some(unit => typeof unit !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.@-]{0,94}(?:\.service)?$/u.test(unit))
     || !Array.isArray(timers) || timers.length > 8
@@ -2287,7 +2400,7 @@ async function snapshotHandler(ctx, req, res) {
   }
   const units = [...new Set(services)]
   const timerUnits = [...new Set(timers)]
-  const diagnostics = diagnosticCommands(units, timerUnits, httpPort, normalizeRemotePath(reportPath), httpPath)
+  const diagnostics = metricsOnly === true ? '' : diagnosticCommands(units, timerUnits, httpPort, normalizeRemotePath(reportPath), httpPath)
   try {
     const output = await execRemote(resolved.target, [snapshotCommand(units), diagnostics].join('\n'), {
       timeoutMs: 25_000, maxBytes: diagnostics ? 2 * 1024 * 1024 : 16 * 1024,
@@ -2390,12 +2503,7 @@ async function listKeysHandler(ctx, req, res) {
   return writeJson(res, result.ok ? 200 : 400, result)
 }
 
-async function resolveHandler(ctx, req, res) {
-  const parsed = await readPostBody(ctx, req, res)
-  if (!parsed.ok) return
-  const body = parsed.body
-  const host = normalizeHost(body.host)
-  if (host === undefined) return writeJson(res, 400, { ok: false, code: 'invalid-host' })
+async function resolveAddresses(host) {
   const result = { ok: true, ipv4: [], ipv6: [] }
   const literal = isIP(host)
   if (literal === 4) result.ipv4.push(host)
@@ -2419,7 +2527,69 @@ async function resolveHandler(ctx, req, res) {
       // 无法解析时仍返回空列表，界面显示“未解析”。
     }
   }
-  return writeJson(res, 200, result)
+  return result
+}
+
+async function resolveHandler(ctx, req, res) {
+  const parsed = await readPostBody(ctx, req, res)
+  if (!parsed.ok) return
+  const host = normalizeHost(parsed.body.host)
+  if (host === undefined) return writeJson(res, 400, { ok: false, code: 'invalid-host' })
+  return writeJson(res, 200, await resolveAddresses(host))
+}
+
+function probeStages(code, password, jumped) {
+  if (code === 'ok') return { handshake: 'pass', fingerprint: 'pass', authentication: password ? 'skip' : 'pass' }
+  if (!jumped && code === 'auth-failed') return { handshake: 'pass', fingerprint: 'pass', authentication: password ? 'skip' : 'fail' }
+  if (!jumped && code.startsWith('host-key-') && code !== 'host-key-algorithm') {
+    return { handshake: 'pass', fingerprint: 'fail', authentication: 'skip' }
+  }
+  return { handshake: 'fail', fingerprint: 'skip', authentication: 'skip' }
+}
+
+async function connectionProbeHandler(ctx, req, res) {
+  const parsed = await readPostBody(ctx, req, res)
+  if (!parsed.ok) return
+  const { hostId } = parsed.body
+  if (typeof hostId !== 'string' || !ID_PATTERN.test(hostId)) return writeJson(res, 400, { ok: false, code: 'invalid-host-id' })
+  if (connectionProbes.has(hostId) || connectionProbes.size >= 3) {
+    return writeJson(res, 409, { ok: false, code: 'connect-busy', message: msg('已有连接自检在运行。', 'A connection check is already running.') })
+  }
+  connectionProbes.add(hostId)
+  try {
+    const record = await readRecord(ctx, hostId)
+    if (!record) return writeJson(res, 409, { ok: false, code: 'credential-missing', message: msg('请先保存主机配置。', 'Save the host first.') })
+    const password = record.authMode === 'password'
+    const binding = bindingOf(record)
+    const target = password ? binding : buildExecTarget(record)
+    if (!target?.host || !target.port || !USER_PATTERN.test(target.username ?? '')
+      || (record.proxyJump && !target.proxyJump)) {
+      return writeJson(res, 409, { ok: false, code: 'invalid-binding', message: msg('请检查连接配置和本地密钥文件。', 'Check the connection settings and the local key file.') })
+    }
+    const addresses = await resolveAddresses(target.proxyJump?.host ?? target.host)
+    const dns = addresses.ipv4.length || addresses.ipv6.length ? 'pass' : 'fail'
+    let code = 'dns-failed'
+    if (dns === 'pass') {
+      if (!sameConnectionSettings(record, await readRecord(ctx, hostId))) {
+        return writeJson(res, 409, changedConnection())
+      }
+      try {
+        await execRemote({ ...target, hostKeyPolicy: 'strict' }, 'exit', {
+          probe: true, skipAuthentication: password, raw: true, timeoutMs: 14_000, maxBytes: 4096,
+        })
+        code = 'ok'
+      } catch (error) {
+        code = error.probeCode ?? 'request-failed'
+      }
+    }
+    const stages = dns === 'fail' ? { handshake: 'skip', fingerprint: 'skip', authentication: 'skip' }
+      : probeStages(code, password, Boolean(target.proxyJump))
+    return writeJson(res, 200, { ok: true, code, stages: { dns, ...stages }, jumped: Boolean(target.proxyJump), password })
+  } catch {
+    return writeJson(res, 500, { ok: false, code: 'request-failed', message: msg('无法完成连接自检。', 'The connection check could not finish.') })
+  } finally {
+    connectionProbes.delete(hostId)
+  }
 }
 
 function installToolGuard(agent) {
@@ -2786,9 +2956,10 @@ export const inject = ['webServer']
 export function apply(ctx) {
   const routes = [
     { path: `${API_ROOT}/version`, handler: async (req, res) => {
-      if ((await readPostBody(ctx, req, res)).ok) writeJson(res, 200, { ok: true, version: pluginVersion })
+      if ((await readPostBody(ctx, req, res)).ok) writeJson(res, 200, { ok: true, version: pluginVersion, openSsh: await openSshVersion() })
     } },
     { path: `${API_ROOT}/connect`, handler: (req, res) => connectHandler(ctx, req, res) },
+    { path: `${API_ROOT}/connection-probe`, handler: (req, res) => connectionProbeHandler(ctx, req, res) },
     { path: `${API_ROOT}/connect/cancel`, handler: (req, res) => cancelConnectHandler(ctx, req, res) },
     { path: `${API_ROOT}/disconnect`, handler: (req, res) => disconnectHandler(ctx, req, res) },
     { path: `${API_ROOT}/close-terminal`, handler: (req, res) => closeTerminalHandler(ctx, req, res) },
@@ -2847,6 +3018,7 @@ export function apply(ctx) {
 export const __test__ = {
   parseOpenSshConfig,
   buildSshCommand,
+  createSshConfig,
   msg,
   setLang,
   langOf,
@@ -2903,9 +3075,12 @@ export const __test__ = {
   disconnectHandler,
   registerTools,
   connectionDiagnosis,
+  connectionProbeHandler,
+  probeStages,
   uploadDestination,
   sftpPath,
   fsUploadHandler,
+  fsUploadCheckHandler,
   uploadCheckCommand,
   parseUploadCheck,
   snapshotCommand,

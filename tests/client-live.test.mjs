@@ -62,6 +62,20 @@ describe('client.js 真实实现', () => {
     assert.ok(fns.humanSize, '__test__ 应暴露 humanSize')
   })
 
+  test('满一天趋势压缩后保留尖峰、低谷、首尾和断线', () => {
+    const samples = Array.from({length: 17280}, (_, i) => ({ at: i * 5000, intervalMs: 5000, usage: 50 }))
+    samples[100].usage = 100
+    samples[101].usage = 0
+    samples[500].usage = null
+    const points = fns.trendPoints(samples, 'usage', 100)
+    assert.ok(points.length < 1200)
+    assert.equal(points[0].x, 3)
+    assert.equal(points.at(-1).x, 297)
+    assert.equal(points.filter(p => p.move).length, 2)
+    assert.ok(points.some(p => p.y === 3))
+    assert.ok(points.some(p => p.y === 35))
+  })
+
   test('humanSize 按量级四舍五入', () => {
     assert.equal(fns.humanSize(0), '0 B')
     assert.equal(fns.humanSize(512), '512 B')
