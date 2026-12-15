@@ -106,9 +106,10 @@ describe('目录列举 API', () => {
   })
 
   test('只返回元数据，不泄露文件内容', async (t) => {
-    const r = await post(PORT, '/ssh-servers/api/list-keys', { dir: 'C:/' })
+    const r = await post(PORT, '/ssh-servers/api/list-keys', { dir: folder })
     assert.equal(r.body?.ok,true)
-    for (const f of r.body.files ?? []) {
+    assert.ok(r.body.files.some(file => file.name === 'api.test.mjs'))
+    for (const f of r.body.files) {
       const keys = Object.keys(f).sort()
       assert.deepEqual(keys, ['likelyKey', 'name', 'path', 'size'], '文件对象字段应固定')
     }
