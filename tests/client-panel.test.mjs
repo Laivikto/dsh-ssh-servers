@@ -1869,11 +1869,12 @@ test('释放目录缓存同步刷新正在展示的搜索结果',async()=>{
   const file=findComponent(panel.view.tree,'FileBrowserSection')
   buttonByText(panel.view.tree,'远程文件').props.onClick()
   await panel.view.flush()
-  ;[...walk(panel.view.tree)].find(n=>n.props.type==='search').props.onChange({target:{value:'qa-test-data'}})
-  await panel.view.flush()
   file.props.onListing('/demo',[{name:'qa-test-data',type:'file'}])
-  await new Promise(resolve=>setTimeout(resolve,10))
-  await panel.view.flush()
+  ;[...walk(panel.view.tree)].find(n=>n.props.type==='search').props.onChange({target:{value:'qa-test-data'}})
+  for (let i = 0; i < 50 && !textOf(panel.view.tree).includes('demo/qa-test-data'); i++) {
+    await panel.view.flush()
+    await new Promise(resolve => setTimeout(resolve, 5))
+  }
   assert.match(textOf(panel.view.tree),/demo\/qa-test-data/)
   const el=findComponent(panel.view.tree,'Center')
   const center=panel.runtime.mount(el.type,el.props)

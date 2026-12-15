@@ -1,6 +1,6 @@
 # SSH Servers for DeepSeek Harness
 
-Manage remote hosts from the DSH Desktop sidebar. Open a chat in a remote project, work with several servers in one conversation, or resume a tmux session.
+A DeepSeek Harness plugin for managing remote Linux servers over SSH. From the DSH Desktop sidebar, transfer files with SFTP, resume tmux sessions and check system health. Start a chat in a remote project directory or manage several Linux hosts in one conversation.
 
 ### 2.6.0
 

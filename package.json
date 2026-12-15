@@ -1,7 +1,7 @@
 {
   "name": "@laivikto/dsh-ssh-servers",
   "version": "2.6.0",
-  "description": "SSH host management for DeepSeek Harness with shared chats, OpenSSH config import, remote project chats, tmux, SFTP and Linux diagnostics.",
+  "description": "DeepSeek Harness plugin for managing remote Linux servers over SSH. Transfer files with SFTP, resume tmux sessions and monitor system health.",
   "type": "module",
   "main": "index.js",
   "license": "MIT",
@@ -15,6 +15,9 @@
     "deepseek-harness",
     "ssh",
     "ssh-client",
+    "linux",
+    "sftp",
+    "tmux",
     "remote",
     "server-management"
   ],
