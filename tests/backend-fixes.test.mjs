@@ -112,7 +112,7 @@ test('连接自检通过真实 OpenSSH 检查本机回环，握手失败时停�
 test('上传拒绝长度冲突与超过上限的声明', async () => {
   for (const [size, contentLength, status, code] of [
     [2, '1', 400, 'upload-size-mismatch'],
-    [32 * 1024 * 1024 + 1, undefined, 413, 'upload-size'],
+    [256 * 1024 * 1024 + 1, undefined, 413, 'upload-size'],
   ]) {
     const meta = { hostId: 'h-transfer', directory: '/', name: 'test.txt', size }
     const res = fakeRes()
@@ -285,7 +285,7 @@ test('SFTP 上传保留字面文件名，拒绝跨目录和超限请求', async 
   const response = fakeRes()
   const metadata = encodeURIComponent(JSON.stringify({ hostId: 'h-test', directory: '/', name: 'a' }))
   await T.fsUploadHandler(fakeCtx(), fakeReq({}, {
-    'content-type': 'application/octet-stream', 'content-length': '33554433', 'x-dsh-ssh-upload': metadata,
+    'content-type': 'application/octet-stream', 'content-length': '268435457', 'x-dsh-ssh-upload': metadata,
   }), response)
   assert.equal(response.status, 413)
 })
@@ -500,6 +500,53 @@ describe('远端 POSIX 命令（本机 sh 实测）', { skip: IS_WIN ? '需要 P
     }
     return { PATH: `${bin}:${process.env.PATH}` }
   }
+
+  test('在线编辑检测内容变化，成功时保留原内容和文件权限', () => {
+    const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-feature-'))
+    const target = path.join(fixture, 'editor.txt')
+    const stage = path.join(fixture, 'stage')
+    const backup = path.join(fixture, 'backup.txt')
+    fs.mkdirSync(stage)
+    fs.writeFileSync(target, 'hello', { mode: 0o640 })
+    fs.writeFileSync(path.join(stage, 'payload'), 'updated', { mode: 0o600 })
+    const hash = '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824'
+    assert.match(runRemote(T.finishTextEditCommand(target, stage, backup, '0'.repeat(64))), /__DSH_EDIT_CHANGED__/u)
+    assert.equal(fs.readFileSync(target, 'utf8'), 'hello')
+    assert.equal(fs.existsSync(backup), false)
+    assert.match(runRemote(T.finishTextEditCommand(target, stage, backup, hash)), /__DSH_EDIT_OK__/u)
+    assert.equal(fs.readFileSync(backup, 'utf8'), 'hello')
+    assert.equal(fs.readFileSync(target, 'utf8'), 'updated')
+    assert.equal(fs.statSync(target).mode & 0o777, 0o640)
+  })
+
+  test('文件夹上传保留层级并拒绝符号链接和目录前缀混淆', () => {
+    const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-feature-'))
+    const folder = path.join(fixture, "sub dir's")
+    const destination = path.join(folder, 'leaf', 'sample.txt')
+    const paths = T.folderUploadPaths(fixture, destination)
+    assert.deepEqual(paths, [folder, path.dirname(destination)])
+    assert.equal(T.folderUploadPaths(fixture, fixture + '-else/leaf/sample.txt'), undefined)
+    runRemote(T.folderUploadCheck(paths, false))
+    assert.equal(fs.existsSync(folder), false)
+    runRemote(T.folderUploadCheck(paths, true))
+    assert.equal(fs.statSync(path.dirname(destination)).isDirectory(), true)
+    const link = path.join(fixture, 'external-link')
+    fs.symlinkSync(folder, link)
+    assert.throws(() => runRemote(T.folderUploadCheck([link, path.join(link, 'wrong')], true)))
+  })
+
+  test('文件夹下载 TAR 保留目录层级并排除符号链接', () => {
+    const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-feature-'))
+    const source = path.join(fixture, 'archive-src')
+    fs.mkdirSync(path.join(source, 'sub'), { recursive: true })
+    fs.writeFileSync(path.join(source, 'sub', 'sample.txt'), 'fixture')
+    fs.symlinkSync(path.join(fixture, 'editor.txt'), path.join(source, 'skip-link'))
+    const text = runRemote(T.folderArchiveCommand(source))
+    const [encoded] = T.extractMarkedLines(text, '__DSH_ARCHIVE_BEGIN__', '__DSH_ARCHIVE_END__')
+    const members = execFileSync('tar', ['-tf', '-'], { input: Buffer.from(encoded, 'base64'), encoding: 'utf8' })
+    assert.match(members, /\.\/sub\/sample\.txt/u)
+    assert.doesNotMatch(members, /skip-link/u)
+  })
 
   test('ls 回退命令：真实 ls（LC_ALL=C 传统日期）输出能被解析，含中文与单引号路径', () => {
     const raw = runRemote(T.fsLsListCommand(nested))

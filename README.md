@@ -2,6 +2,29 @@
 
 Manage remote hosts from the DSH Desktop sidebar. Open a chat in a remote project, work with several servers in one conversation, or resume a tmux session.
 
+### 2.6.0
+
+- Regular uploads and downloads now allow 256 MiB per file. TAR archives remain capped at 8 MiB. Downloads stage verified 1 MiB parts on disk. Uploads above 8 MiB require remote SHA-256 verification before commit. Older backends retain their original limits.
+- A queue of 20 pending downloads reports duplicates, oversized files and overflow. Rate changes apply to the next part or next upload. Failed disk transfers retain partial data for 10 minutes within the session.
+- Batch operations show progress, stop after the current item and retry individual failures. Check the destination before retrying an uncertain operation.
+- Storage includes a staging diagnostic and clears listing, search and system caches together. Per-host history keeps 20 changes and imports the five legacy backups on save.
+
+### 2.5.0
+
+- Review one host from the last five backups before saving. Check the target, authentication and private key path.
+- Customize host search shortcuts in workspace tools. View options collapse below 330 px.
+- CPU alerts use consecutive samples. Expired listings and system information are evicted automatically.
+- Copy selected items without overwriting existing destinations. Keep both checks a new upload name before confirmation.
+- Per-host transfer presets limit individual SFTP uploads and chunked regular downloads to 512, 1024 or 2048 KiB/s. Pausing preserves completed chunks. Active uploads and whole downloads finish before pausing.
+
+### 2.4.0 workspace
+
+Use Ctrl+Shift+F to search hosts, loaded files, favorite and recent paths, and saved commands. Privacy mode masks the plugin panel only. Right-click a file or choose the ellipsis for actions. Select up to 20 items. Moves stay on one filesystem and never overwrite an existing destination. Trash and text backups remain on the host as hidden files. Recovery indexes are local to the desktop profile. Restore a version to the editor and review the diff before saving.
+
+Scheduled reports require an open panel and a live connection. The latest 48 reports are kept locally. Docker queries require access to Docker on the remote host.
+
+Edit `src/*.inc` and run `npm run build` to regenerate the single-file frontend before running `npm run check` and `npm test`.
+
 [简体中文](https://github.com/Laivikto/dsh-ssh-servers/blob/main/README.zh.md) · [npm](https://www.npmjs.com/package/@laivikto/dsh-ssh-servers) · [Releases](https://github.com/Laivikto/dsh-ssh-servers/releases) · [Report an issue](https://github.com/Laivikto/dsh-ssh-servers/issues)
 
 ## New in 2.4.0
@@ -60,7 +83,7 @@ Select two or more hosts and open a shared chat. Save frequently used selections
 | Feature | What it covers |
 | --- | --- |
 | Remote files | Browse, preview and download through a separate SSH channel. Save frequently used directories. Compare UTF-8 files up to 256 KiB with a local file or another file on the same host. |
-| File transfer queues | Download files in order, batch upload files without conflicts, and retry failures. Rename or confirm replacement when a destination exists. Check the destination after an interrupted upload and compare SHA-256 when available. Uploads are limited to 32 MB per file and 20 files per batch. |
+| File transfer queues | Download files in order, batch upload files without conflicts, and retry failures. Rename or confirm replacement when a destination exists. Check the destination after an interrupted upload and compare SHA-256 when available. Uploads are limited to 256 MiB per file and 20 files per batch. |
 | Linux diagnostics | Capture filesystem, memory, load and systemd service or timer status. Add optional loopback HTTP and JSON checks. Copy a diagnostic summary from the panel. |
 | Resource trends | Enable sampling per host and choose 5 s, 10 s, 30 s, 1 min or 5 min. Samples are taken while connected with the sidebar open and retained for up to 24 hours. Charts update as samples arrive, and history is saved roughly once per minute and when sampling stops. |
 | Host organization | Search, group and pin hosts. Back up profiles and favorites, review recent activity, and restore the sidebar width. |

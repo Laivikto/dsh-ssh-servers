@@ -1,6 +1,6 @@
 {
   "name": "@laivikto/dsh-ssh-servers",
-  "version": "2.4.0",
+  "version": "2.6.0",
   "description": "SSH host management for DeepSeek Harness with shared chats, OpenSSH config import, remote project chats, tmux, SFTP and Linux diagnostics.",
   "type": "module",
   "main": "index.js",
@@ -63,7 +63,8 @@
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "test:watch": "node --test --watch tests/*.test.mjs",
-    "check": "node --check index.js && node --check client.js",
+    "build": "node scripts/build-client.mjs",
+    "check": "node scripts/build-client.mjs --check && node --check index.js && node --check client.js",
     "prepublishOnly": "npm run check && npm test"
   },
   "engines": {

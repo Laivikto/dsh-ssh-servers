@@ -15,14 +15,17 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { homedir, tmpdir, userInfo } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import { Resolver } from 'node:dns/promises'
-import { isIP } from 'node:net'
+import { createConnection, isIP } from 'node:net'
 
 const API_ROOT = '/ssh-servers/api'
 const pluginVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
 const RECORD_SCOPE = 'ssh-servers'
 const MAX_BODY_BYTES = 64 * 1024
-const MAX_UPLOAD_BYTES = 32 * 1024 * 1024
+const MAX_UPLOAD_BYTES = 256 * 1024 * 1024
+const PART_BYTES = 1024 * 1024
+const transferCaps = { upload: MAX_UPLOAD_BYTES, download: MAX_UPLOAD_BYTES, part: PART_BYTES, tar: 8 * 1024 * 1024 }
 const connectionProbes = new Set()
+let activeFolderArchives = 0
 const CONNECT_TIMEOUT_MS = 32_000
 
 const HOST_PATTERN = /^[A-Za-z0-9._:[][A-Za-z0-9._:[\]-]{0,252}$/u
@@ -32,6 +35,7 @@ const SESSION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/u
 
 /** 已连接终端：按 Session 保存，命令工具只处理当前聊天的连接。 */
 const connections = new Map()
+const recentlyDropped = new Map()
 const sessionGuards = new Map()
 /** 正在认证或认证失败后保留给用户手动处理的终端；插件卸载时一并清理。 */
 const pendingTerminals = new Map()
@@ -993,13 +997,8 @@ async function connectHandler(ctx, req, res) {
         clearInterval(monitor)
         return
       }
-      if (terminal.info?.state !== 'running') {
-        dropConnection(key, connection)
-        return
-      }
-      const screen = readScreenText(terminal, 60)
-      // 复用全局断线特征正则，避免两份正则日后改不同步
-      if (looksDisconnected(screen)) {
+      if (terminal.info?.state !== 'running' || looksDisconnected(readScreenText(terminal, 60))) {
+        if (terminal.info?.control !== 'user') rememberDroppedConnection(connection)
         dropConnection(key, connection)
       }
     }, 1500)
@@ -1063,6 +1062,7 @@ async function disconnectHandler(ctx, req, res) {
   try {
     const agent = await resolveSessionAgent(ctx, sessionId)
     const key = connectionKey(agent.id, body.hostId)
+    if (recentlyDropped.get(body.hostId)?.sessionId === sessionId) recentlyDropped.delete(body.hostId)
     const connection = connections.get(key)
     if (connection === undefined) return writeJson(res, 404, { ok: false, code: 'not-connected', message: msg("该聊天没有已建立的 SSH 连接。", "No established SSH connection for this chat.") })
     if (connection.terminal.info?.control !== 'agent') {
@@ -1407,7 +1407,7 @@ function execRemoteProcess(target, command, options, configPath) {
     child.on('error', (error) => finish(reject, error))
     child.on('close', (code) => {
       if (settled) return
-      const stdout = Buffer.concat(outChunks).toString('utf8')
+      const stdout = options.binary ? Buffer.concat(outChunks) : Buffer.concat(outChunks).toString('utf8')
       if (code === 0) {
         finish(resolve, stdout)
         return
@@ -1882,6 +1882,8 @@ async function fsPreviewHandler(ctx, req, res) {
       return writeJson(res, 200, {
         ok: true, path: filePath, name, size, mode: mode ?? '',
         kind: 'text', text: buffer.toString('utf8'), truncated,
+        ...(!truncated && buffer.length === size && size <= 262144 && Buffer.from(buffer.toString('utf8')).equals(buffer)
+          ? { digest: createHash('sha256').update(buffer).digest('hex') } : {}),
       })
     }
 
@@ -1994,6 +1996,99 @@ async function fsDownloadHandler(ctx, req, res) {
  * 相比 JSON+base64 省掉 33% 的体积膨胀和一次大字符串解析。
  * 失败时仍返回 JSON（前端按 content-type 区分）。
  */
+function folderArchiveCommand(path) {
+  const script = [
+    'test ! -L ' + posixQuote(path) + ' && cd ' + posixQuote(path) + ' || exit 1',
+    'printf "%s\\n" __DSH_ARCHIVE_BEGIN__',
+    'find . -xdev \\( -type f -o -type d \\) -print0 | tar -cf - --null --no-recursion -T - | base64 -w0 || exit 1',
+    'printf "\\n%s\\n" __DSH_ARCHIVE_END__',
+  ].join('\n')
+  return 'bash -o pipefail -c ' + posixQuote(script)
+}
+
+async function readFolderArchive(res, target, filePath) {
+  if (activeFolderArchives >= 2) {
+    writeJson(res, 409, { ok: false, code: 'download-busy',
+      message: msg('已有文件夹正在打包，请稍后重试。', 'Folder downloads are busy. Try again shortly.') })
+    return { ok: false }
+  }
+  activeFolderArchives++
+  try {
+    const output = await execRemote(target, folderArchiveCommand(filePath), {
+      timeoutMs: 25_000,
+      maxBytes: Math.ceil(FS_MAX_DOWNLOAD * 4 / 3) + 2048,
+    })
+    const encoded = extractMarkedLines(output, '__DSH_ARCHIVE_BEGIN__', '__DSH_ARCHIVE_END__')?.[0]
+    if (typeof encoded !== 'string' || !encoded || !/^[A-Za-z0-9+/]+={0,2}$/u.test(encoded)) throw new Error()
+    const buffer = Buffer.from(encoded, 'base64')
+    if (buffer.length > FS_MAX_DOWNLOAD) throw new Error()
+    return { ok: true, buffer }
+  } catch {
+    writeJson(res, 409, { ok: false, code: 'folder-archive-failed',
+      message: msg('无法打包文件夹。请确认服务器有 GNU tar、文件可读，且归档在 8 MiB 以内。', 'Could not archive this folder. GNU tar, readable files, and an archive under 8 MiB are required.') })
+    return { ok: false }
+  } finally {
+    activeFolderArchives--
+  }
+}
+
+// Frame each binary range with a stable file identity. Do not mix versions on retry.
+function rangeCommand(path, offset) {
+  if (!absoluteItem(path) || !Number.isSafeInteger(offset) || offset < 0 || offset >= MAX_UPLOAD_BYTES || offset % PART_BYTES !== 0) return
+  return [
+    'f=' + posixQuote(path),
+    'test -f "$f" && test ! -L "$f" || exit 1',
+    'stamp() { stat -c "%s|%i|%y|%z" -- "$f"; }',
+    's=$(stamp) || exit 1',
+    'test "${s%%|*}" -le ' + MAX_UPLOAD_BYTES + ' || exit 1',
+    'printf "%s\\n" "$s"',
+    'dd if="$f" bs=' + PART_BYTES + ' skip=' + (offset / PART_BYTES) + ' count=1 status=none || exit 1',
+    'test "$s" = "$(stamp)" || exit 1',
+  ].join('\n')
+}
+
+function decodeRange(raw, offset) {
+  const end = raw.indexOf(10)
+  if (end < 1 || end > 256) return
+  const stamp = raw.subarray(0, end).toString()
+  const size = Number(stamp.split('|')[0])
+  if (!/^\d+\|\d+\|[^|]+\|[^|]+$/u.test(stamp) || size > MAX_UPLOAD_BYTES || offset > size) return
+  const bytes = raw.subarray(end + 1)
+  if (bytes.length !== Math.min(size - offset, PART_BYTES)) return
+  return { size, bytes, stamp: createHash('sha256').update(stamp).digest('hex') }
+}
+
+async function downloadPart(ctx, req, res) {
+  const parsed = await readPostBody(ctx, req, res)
+  if (!parsed.ok) return
+  const { hostId, path, offset, stamp } = parsed.body
+  const command = rangeCommand(path, offset)
+  if (!command || typeof hostId !== 'string' || !ID_PATTERN.test(hostId) ||
+      (offset !== 0 && !/^[a-f0-9]{64}$/u.test(stamp))) {
+    return writeJson(res, 400, { ok:false, code:'invalid-range' })
+  }
+  const live = requireLiveHost(res, hostId)
+  if (!live) return
+  const resolved = await resolveFsTarget(ctx, res, hostId)
+  if (!resolved.ok) return
+  const valid = () => latestHostConnection(hostId) === live && sameBinding(bindingOf(live),bindingOf(resolved.record))
+  if (!valid()) return writeJson(res, 409, changedConnection())
+  try {
+    const raw = await execRemote(resolved.target, command, { binary:true, timeoutMs:60000, maxBytes:PART_BYTES + 257 })
+    if (!valid()) return writeJson(res, 409, changedConnection())
+    const part = decodeRange(raw, offset)
+    if (!part || (stamp && stamp !== part.stamp)) return writeJson(res,409,{ok:false,code:'file-changed'})
+    res.writeHead(200, {
+      'content-type':'application/octet-stream', 'cache-control':'no-store',
+      'content-length':String(part.bytes.length),'x-dsh-size':String(part.size),
+      'x-dsh-stamp':part.stamp,'x-dsh-hash':createHash('sha256').update(part.bytes).digest('hex'),
+    })
+    res.end(part.bytes)
+  } catch (e) {
+    return writeJson(res, 409, { ok:false, code:'part-failed', message:e.message })
+  }
+}
+
 async function fsDownloadRawHandler(ctx, req, res) {
   const parsed = await readPostBody(ctx, req, res)
   if (!parsed.ok) return
@@ -2012,9 +2107,9 @@ async function fsDownloadRawHandler(ctx, req, res) {
   const target = resolved.target
 
   try {
-    const file = await readRemoteFile(res, target, filePath)
+    const file = body.folder === true ? await readFolderArchive(res, target, filePath) : await readRemoteFile(res, target, filePath)
     if (!file.ok) return
-    const name = filePath.split('/').pop() ?? 'download'
+    const name = (filePath.split('/').pop() ?? 'download') + (body.folder === true ? '.tar' : '')
     res.writeHead(200, {
       'content-type': 'application/octet-stream',
       'content-length': String(file.buffer.length),
@@ -2032,31 +2127,55 @@ async function fsDownloadRawHandler(ctx, req, res) {
   }
 }
 
-async function sftpBatch(target, directory, batch) {
+function sftpRateArgs(limitKiB) {
+  // OpenSSH -l uses decimal Kbit/s. Only accept presets from the transfer panel.
+  return [512, 1024, 2048].includes(limitKiB) ? ['-l', String(Math.floor(limitKiB * 8192 / 1000))] : []
+}
+
+function uploadTimeout(bytes, limitKiB) {
+  const rate = sftpRateArgs(limitKiB).length ? limitKiB : 512
+  return 120000 + Math.ceil(bytes * 2000 / (rate * 1024))
+}
+
+async function sftpBatch(target, directory, batch, limitKiB = 0, progress) {
   const config = target.proxyJump && await createSshConfig(target.proxyJump)
   try {
-    return await sftpBatchProcess(target, directory, batch, config?.path)
+    return await sftpBatchProcess(target, directory, batch, config?.path, limitKiB, progress)
   } finally { await config?.cleanup() }
 }
 
-function sftpBatchProcess(target, directory, batch, configPath) {
+function sftpBatchProcess(target, directory, batch, configPath, limitKiB, progress) {
   const binary = join(dirname(SSH_BIN), process.platform === 'win32' ? 'sftp.exe' : 'sftp')
   if (!isAbsolute(SSH_BIN) || !existsSync(binary)) {
     throw new Error(msg('找不到系统 OpenSSH SFTP 客户端。', 'System OpenSSH SFTP client is unavailable.'))
   }
   const host = isIP(target.host) === 6 ? `[${target.host}]` : target.host
-  const args = ['-q', '-b', '-', '-S', SSH_BIN, '-F', configPath ?? (process.platform === 'win32' ? 'NUL' : '/dev/null'),
+  const args = ['-q', ...sftpRateArgs(limitKiB), '-b', '-', '-S', SSH_BIN, '-F', configPath ?? (process.platform === 'win32' ? 'NUL' : '/dev/null'),
     '-P', String(target.port), '-i', target.keyPath, '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
     '-o', 'PreferredAuthentications=publickey',
     ...(configPath ? ['-o', 'ProxyJump=' + JUMP_ALIAS] : ['-o', 'ProxyCommand=none', '-o', 'ProxyJump=none']),
     '-o', 'PermitLocalCommand=no', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=15',
     '-o', `StrictHostKeyChecking=${target.hostKeyPolicy === 'strict' ? 'yes' : 'accept-new'}`, `${target.username}@${host}`]
   return new Promise((resolve, reject) => {
-    const child = execFile(binary, args, { cwd: directory, windowsHide: true, timeout: 120_000, maxBuffer: 64 * 1024 }, (error) => {
+    const timeout = uploadTimeout(progress?.size ?? 0, limitKiB)
+    let watch, finished = false, previous = -1, advanced = Date.now()
+    const poll = async () => {
+      try {
+        const size = await progress.read()
+        if (size > previous) { previous = size; advanced = Date.now() }
+      } catch { /* Transient stat failures do not count as progress. */ }
+      if (finished) return
+      if (Date.now() - advanced >= 90000) child.kill()
+      else watch = setTimeout(poll, 30000)
+    }
+    const child = execFile(binary, args, { cwd: directory, windowsHide: true, timeout, maxBuffer: 64 * 1024 }, (error) => {
+      finished = true
+      clearTimeout(watch)
       if (error === null) resolve()
       else reject(new Error(msg('SFTP 操作失败。请检查密钥、SFTP 服务和目录权限。若连接中断，请核对目标文件。', 'SFTP failed. Check the key, SFTP service, and directory permissions. If the connection dropped, check the destination file.')))
     })
     child.stdin.on('error', () => {})
+    if (progress) watch = setTimeout(poll, 30000)
     child.stdin.end(`${batch}\n`)
   })
 }
@@ -2073,6 +2192,24 @@ function uploadDestination(directory, name) {
     || /[\\/\u0000-\u001f\u007f]/u.test(name) || Buffer.byteLength(name) > 255) return undefined
   const destination = `${dir === '/' ? '' : dir}/${name}`
   return Buffer.byteLength(destination) <= 1800 ? destination : undefined
+}
+
+function folderUploadPaths(root, destination) {
+  if (typeof root !== 'string' || normalizeRemotePath(root) !== root) return undefined
+  const prefix = root === '/' ? '/' : root + '/'
+  if (!destination.startsWith(prefix)) return undefined
+  const parts = destination.slice(prefix.length).split('/').slice(0, -1)
+  if (parts.length === 0 || parts.length > 12) return undefined
+  return parts.map((_, index) => prefix + parts.slice(0, index + 1).join('/'))
+}
+
+function folderUploadCheck(paths, create) {
+  return paths.map(path => {
+    const quoted = posixQuote(path)
+    return 'if [ -L ' + quoted + ' ]; then exit 1; elif [ ! -d ' + quoted + ' ]; then '
+      + (create ? 'mkdir ' + quoted + ' || exit 1' : 'if [ -e ' + quoted + ' ]; then exit 1; fi')
+      + '; fi'
+  }).join('\n')
 }
 
 function latestHostConnection(hostId) {
@@ -2102,13 +2239,16 @@ function rawUploadMetadata(req) {
 async function saveUploadBody(req, filePath, size) {
   const file = await open(filePath, 'wx', 0o600)
   let received = 0
+  const hash = createHash('sha256')
   try {
     for await (const chunk of req) {
       received += chunk.length
       if (received > size) throw new Error('upload-length')
+      hash.update(chunk)
       await file.writeFile(chunk)
     }
     if (received !== size) throw new Error('upload-length')
+    return hash.digest('hex')
   } finally { await file.close() }
 }
 
@@ -2144,10 +2284,14 @@ function parseUploadCheck(output) {
 async function fsUploadCheckHandler(ctx, req, res) {
   const parsed = await readPostBody(ctx, req, res)
   if (!parsed.ok) return
-  const { hostId, directory, name } = parsed.body
+  const { hostId, directory, name, folderRoot } = parsed.body
   const destination = uploadDestination(directory, name)
   if (typeof hostId !== 'string' || !ID_PATTERN.test(hostId) || destination === undefined) {
     return writeJson(res, 400, { ok: false, code: 'invalid-upload-path', message: msg('上传目标无效。请确认目录和文件名。', 'Invalid destination. Check the directory and file name.') })
+  }
+  const folders = folderRoot === undefined ? undefined : folderUploadPaths(folderRoot, destination)
+  if (folderRoot !== undefined && (!folders || parsed.body.verify === true)) {
+    return writeJson(res, 400, { ok: false, code: 'invalid-upload-path' })
   }
   const connection = requireLiveHost(res, hostId)
   if (connection === undefined) return
@@ -2158,7 +2302,10 @@ async function fsUploadCheckHandler(ctx, req, res) {
     return writeJson(res, 409, changedConnection())
   }
   try {
-    const result = parseUploadCheck(await execRemote(resolved.target, uploadCheckCommand(destination, parsed.body.verify === true, parsed.body.verify === true ? parsed.body.hashSize : undefined), { timeoutMs: 12_000, maxBytes: 8192 }))
+    const check = uploadCheckCommand(destination, parsed.body.verify === true, parsed.body.verify === true ? parsed.body.hashSize : undefined)
+    const folderCheck = folders ? folderUploadCheck(folders, false) + '\nif [ ! -d ' + posixQuote(directory)
+      + ' ]; then printf "%s\\n" __DSH_UPLOAD_NEW__; exit 0; fi\n' : ''
+    const result = parseUploadCheck(await execRemote(resolved.target, folderCheck + check, { timeoutMs: 12_000, maxBytes: 8192 }))
     if (latestHostConnection(hostId) !== connection) return writeJson(res, 409, changedConnection())
     if (parsed.body.verify === true && uploads.has(hostId)) return uploadBusy(res)
     if (result?.code === 'upload-dir-unavailable') return writeJson(res, 409, { ok: false, code: result.code, message: parsed.body.verify === true ? msg('无法访问目标目录。', 'The destination directory is inaccessible.') : msg('目标目录不存在或不可写。', 'The destination directory is missing or not writable.') })
@@ -2167,6 +2314,29 @@ async function fsUploadCheckHandler(ctx, req, res) {
     throw new Error(msg('服务器没有返回目标检查结果。', 'The server did not return a destination check.'))
   } catch (error) {
     return writeJson(res, 409, { ok: false, code: 'upload-check-failed', message: error.message })
+  }
+}
+
+// Retry only a private staging file belonging to this request. Never resume into the destination.
+async function sendStagedFile({ payload, size, digest, checkConnection, transfer, inspect }) {
+  const name = sftpPath(payload)
+  try {
+    await transfer('put payload ' + name)
+    return 0
+  } catch (failure) {
+    await checkConnection()
+    const partial = await inspect(uploadCheckCommand(payload, true))
+    if (!partial?.exists || !Number.isSafeInteger(partial.size) || partial.size <= 0 || partial.size > size) throw failure
+    if (partial.size < size) {
+      await checkConnection()
+      await transfer('reput payload ' + name)
+    }
+    await checkConnection()
+    const final = await inspect(uploadCheckCommand(payload, true, size))
+    if (final?.size !== size || final.digest !== digest) {
+      throw new Error(msg('续传校验失败，未写入目标文件。请检查远端 SHA-256 工具后重试。', 'Resume verification failed. Destination unchanged. Check SHA-256 tools and retry.'))
+    }
+    return partial.size
   }
 }
 
@@ -2185,10 +2355,17 @@ async function fsUploadHandler(ctx, req, res) {
   const contentSize = typeof length === 'string' && /^\d+$/u.test(length) ? Number(length) : undefined
   const size = meta.size ?? contentSize
   if (!Number.isSafeInteger(size) || size < 0 || size > MAX_UPLOAD_BYTES) {
-    return writeJson(res, size > MAX_UPLOAD_BYTES ? 413 : 411, { ok: false, code: 'upload-size', message: msg('上传需要已知文件大小，每个文件最多 32 MB。', 'Uploads need a known file size and are limited to 32 MB per file.') })
+    return writeJson(res, size > MAX_UPLOAD_BYTES ? 413 : 411, { ok: false, code: 'upload-size', message: msg('上传需要已知文件大小，每个文件最多 256 MiB。', 'Uploads need a known file size and are limited to 256 MiB per file.') })
   }
   if (contentSize !== undefined && contentSize !== size) {
     return writeJson(res, 400, { ok: false, code: 'upload-size-mismatch', message: msg('请求长度与声明的文件大小不一致。', 'The request length does not match the declared file size.') })
+  }
+  const folders = meta.folderRoot === undefined ? undefined : folderUploadPaths(meta.folderRoot, destination)
+  if (meta.folderRoot !== undefined && !folders) return writeJson(res, 400, { ok: false, code: 'invalid-upload-path' })
+  const baseDigest = meta.baseDigest
+  if (baseDigest !== undefined && (typeof baseDigest !== 'string' || !/^[0-9a-f]{64}$/u.test(baseDigest)
+    || meta.overwrite !== true || size > 262144)) {
+    return writeJson(res, 400, { ok: false, code: 'invalid-edit', message: msg('文本编辑请求无效。', 'Invalid text edit request.') })
   }
   const connection = requireLiveHost(res, hostId)
   if (connection === undefined) return
@@ -2214,7 +2391,9 @@ async function fsUploadHandler(ctx, req, res) {
       }
     }
     directory = await mkdtemp(join(tmpdir(), 'dsh-ssh-upload-'))
-    await saveUploadBody(req, join(directory, 'payload'), size)
+    const digest = await saveUploadBody(req, join(directory, 'payload'), size)
+    await assertStillConnected()
+    if (folders) await execRemote(target, 'umask 077\n' + folderUploadCheck(folders, true), { timeoutMs: 12_000 })
     await assertStillConnected()
     const parent = destination.slice(0, destination.lastIndexOf('/') + 1)
     const staging = `${parent}.dsh-upload-${randomUUID()}`
@@ -2231,10 +2410,34 @@ async function fsUploadHandler(ctx, req, res) {
     }
     temporaryRemote = staging
     const payload = `${staging}/payload`
-    await sftpBatch(target, directory, `put payload ${sftpPath(payload)}`)
+    const resumedAt = await sendStagedFile({
+      payload, size, digest, checkConnection: assertStillConnected,
+      transfer: batch => sftpBatch(target, directory, batch, meta.limitKiB, {
+        size,
+        read: async () => parseUploadCheck(await execRemote(target, uploadCheckCommand(payload, true),
+          {timeoutMs:10000, maxBytes:8192}))?.size ?? -1,
+      }),
+      inspect: async command => parseUploadCheck(await execRemote(target, command, { timeoutMs: 60000, maxBytes: 8192 })),
+    })
     await assertStillConnected()
+    if (!resumedAt && size > 8 * 1024 * 1024) {
+      const check = parseUploadCheck(await execRemote(target, uploadCheckCommand(payload, true, size),
+        { timeoutMs: 60000, maxBytes: 8192 }))
+      if (check?.size !== size || check.digest !== digest) throw Error(msg('上传校验失败，未写入目标。','Upload verification failed. Destination unchanged.'))
+      await assertStillConnected()
+    }
     finalWriteStarted = true
-    if (meta.overwrite === true) {
+    let backup
+    if (baseDigest !== undefined) {
+      backup = parent + '.dsh-edit-backup-' + randomUUID()
+      const result = await execRemote(target, finishTextEditCommand(destination, staging, backup, baseDigest))
+      if (result.split(/\r?\n/u).includes('__DSH_EDIT_CHANGED__')) {
+        respond = () => writeJson(res, 409, { ok: false, code: 'edit-conflict',
+          message: msg('远程文件已变化，请重新打开预览。', 'The remote file changed. Reopen the preview.') })
+        return
+      }
+      if (!result.split(/\r?\n/u).includes('__DSH_EDIT_OK__')) throw new Error(msg('未确认编辑结果。', 'The edit was not confirmed.'))
+    } else if (meta.overwrite === true) {
       await sftpBatch(target, directory, `rename ${sftpPath(payload)} ${sftpPath(destination)}`)
     } else {
       const out = await execRemote(target, `if link ${posixQuote(payload)} ${dest} 2>/dev/null; then printf '%s\\n' __DSH_UPLOAD_OK__; elif [ -e ${dest} ] || [ -L ${dest} ]; then printf '%s\\n' __DSH_UPLOAD_EXISTS__; else exit 1; fi`)
@@ -2244,12 +2447,12 @@ async function fsUploadHandler(ctx, req, res) {
       }
       if (!out.split(/\r?\n/u).includes('__DSH_UPLOAD_OK__')) throw new Error(msg('服务器没有确认保存文件。请刷新目录查看。', 'The server did not confirm the write. Refresh the directory to check.'))
     }
-    respond = () => writeJson(res, 200, { ok: true, path: destination, size })
+    respond = () => writeJson(res, 200, { ok: true, path: destination, size, digest, ...(resumedAt ? { resumedAt } : {}), ...(backup ? { backup } : {}) })
   } catch (error) {
     respond = () => writeJson(res, 409, { ok: false, code: finalWriteStarted ? 'upload-result-unknown' : 'upload-failed', message: error.message })
   } finally {
     if (temporaryRemote !== undefined) {
-      await execRemote(target, `rm -f ${posixQuote(`${temporaryRemote}/payload`)}; rmdir ${posixQuote(temporaryRemote)}`, { timeoutMs: 8_000 }).catch(() => {})
+      await execRemote(target, `rm -f ${posixQuote(`${temporaryRemote}/payload`)} ${posixQuote(temporaryRemote + '/original')}; rmdir ${posixQuote(temporaryRemote)}`, { timeoutMs: 8_000 }).catch(() => {})
     }
     if (directory !== undefined) {
       await rm(join(directory, 'payload'), { force: true }).catch(() => {})
@@ -2260,6 +2463,26 @@ async function fsUploadHandler(ctx, req, res) {
   }
 }
 
+function finishTextEditCommand(destination, staging, backup, digest) {
+  const dest = posixQuote(destination)
+  const previous = posixQuote(staging + '/original')
+  const temp = posixQuote(staging + '/payload')
+  const hash = file => 'sha256sum < ' + file + ' | cut -d " " -f 1'
+  const compare = 'test ! -L ' + dest + ' && test -f ' + dest + ' && test "$(' + hash(dest) + ')" = ' + posixQuote(digest)
+  const changed = 'if ! (' + compare + '); then printf "%s\\n" __DSH_EDIT_CHANGED__; exit 0; fi'
+  return [
+    changed,
+    'cp -p ' + dest + ' ' + previous + ' || exit 1',
+    'test "$(' + hash(previous) + ')" = ' + posixQuote(digest) + ' || exit 1',
+    'if [ "$(stat -c %u:%g ' + previous + ')" != "$(stat -c %u:%g ' + temp + ')" ]; then chown --reference=' + previous + ' ' + temp + ' || exit 1; fi',
+    'chmod --reference=' + previous + ' ' + temp + ' || exit 1',
+    'ln ' + previous + ' ' + posixQuote(backup) + ' || exit 1',
+    changed,
+    'mv -fT ' + temp + ' ' + dest + ' || exit 1',
+    'printf "%s\\n" __DSH_EDIT_OK__',
+  ].join('\n')
+}
+
 function uploadBusy(res) {
   return writeJson(res, 409, { ok: false, code: 'upload-busy', message: msg('已有上传在进行，请稍后重试。', 'An upload is in progress. Try again when it finishes.') })
 }
@@ -2268,9 +2491,200 @@ function uploadConflict(res) {
   return writeJson(res, 409, { ok: false, code: 'upload-conflict', message: msg('目标已有同名文件。请确认是否覆盖。', 'A file with this name already exists. Confirm before replacing it.') })
 }
 
+function absoluteItem(path) {
+  return typeof path === 'string' && path !== '/' && normalizeRemotePath(path) === path
+    && !/[\x00-\x1f\x7f]/u.test(path) && !path.split('/').some(part => part === '.' || part === '..')
+}
+
+// Use a new destination and stream regular members only. Never restore links or device nodes.
+function archiveCommand(path, action) {
+  const script = `import os,sys,stat,tarfile,zipfile,gzip,shutil
+from pathlib import Path
+src=Path(sys.argv[1])
+op=sys.argv[2]
+os.umask(0o077)
+if src.is_symlink(): raise ValueError("link")
+os.chdir(src.parent)
+if op!="extract":
+    out=Path(str(src)+"."+op)
+    if op=="gz":
+        if not src.is_file(): raise ValueError("file")
+        with src.open("rb") as f,gzip.open(out,"xb") as z: shutil.copyfileobj(f,z)
+    else:
+        z=zipfile.ZipFile(out,"x",zipfile.ZIP_DEFLATED) if op=="zip" else tarfile.open(out,"x")
+        with z:
+            for p in ([src] if src.is_file() else __import__("itertools").chain([src],src.rglob("*"))):
+                if p.is_symlink() or not (p.is_dir() or p.is_file()): continue
+                name=str(p.relative_to(src.parent))
+                if op=="zip": z.write(p,name)
+                else: z.add(p,name,recursive=False)
+else:
+    root=Path(str(src)+".unpacked")
+    root.mkdir()
+    total=0
+    def unpack(name,f):
+        global total
+        p=Path(name)
+        if p.is_absolute() or ".." in p.parts: raise ValueError("path")
+        dest=root/p
+        if f is None: dest.mkdir(parents=True,exist_ok=True); return
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        with f,dest.open("xb") as out:
+            while True:
+                data=f.read(65536)
+                if not data: break
+                total+=len(data)
+                if total>134217728: raise ValueError("size")
+                out.write(data)
+    try:
+        if zipfile.is_zipfile(src):
+            with zipfile.ZipFile(src) as z:
+                if len(z.infolist())>4096: raise ValueError("count")
+                for i in z.infolist(): unpack(i.filename,None if i.is_dir() else z.open(i))
+        elif tarfile.is_tarfile(src):
+            with tarfile.open(src) as z:
+                for n,i in enumerate(z):
+                    if n>=4096 or not (i.isdir() or i.isfile()): raise ValueError("member")
+                    unpack(i.name,None if i.isdir() else z.extractfile(i))
+        elif src.suffix==".gz": unpack(src.stem,gzip.open(src))
+        else: raise ValueError("format")
+    except Exception:
+        shutil.rmtree(root)
+        raise
+print("__DSH_MOVED__")`
+  return 'python3 -I -c ' + posixQuote(script) + ' ' + posixQuote(path) + ' ' + posixQuote(action)
+}
+
+function workspaceCommand({ action, path, destination, id, query, offset }) {
+  if (action === 'system') return [
+    'export LC_ALL=C',
+    'uname -srmo; grep "^PRETTY_NAME=" /etc/os-release 2>/dev/null; uptime -p',
+    'for t in git python3 nginx docker tmux zip tar gzip openssl; do if command -v "$t" >/dev/null; then echo "+ $t"; else echo "- $t"; fi; done',
+    'for t in nginx mysql mariadb redis redis-server; do echo "$t $(systemctl is-active "$t" 2>/dev/null || :)"; done',
+    'for k in pcpu pmem; do ps -eo pid,comm,pcpu,pmem --sort=-"$k" | head -n 7; done',
+  ].join('\n')
+  if (action === 'certificate' && typeof query === 'string' && query.length <= 253 && /^(?:[a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,63}$/iu.test(query)) {
+    return 'timeout 8 openssl s_client -connect ' + query + ':443 -servername ' + query + ' </dev/null 2>/dev/null | openssl x509 -noout -enddate'
+  }
+  if (action === 'large' && absoluteItem(path)) return 'find ' + posixQuote(path) + ' -xdev -type f -printf "%s\\t%p\\n" | sort -rn | head -20'
+  if (action === 'search' && absoluteItem(path) && typeof query === 'string' && query.trim() && query.length <= 128 && !/[\x00-\x1f]/u.test(query))
+    return 'find ' + posixQuote(path) + ' -xdev -type f -size -2M -exec grep -IlF -- ' + posixQuote(query) + ' {} + | head -100'
+  if (absoluteItem(path)) {
+    const file = posixQuote(path)
+    if (action === 'stat') return 'stat -c "%A (%a) · %U:%G · %s B · %y" -- ' + file
+    if (action === 'trashSize' && /\/\.dsh-trash-[a-f0-9-]{36}$/u.test(path)) return 'du -sk -- ' + file
+    if (action === 'chunk' && Number.isInteger(offset) && offset >= 0 && offset < 8388608)
+      return 'f=' + file + '; test -f "$f" && test ! -L "$f" && test "$(stat -c%s "$f")" -le 8388608 || exit 1; stat -c "%s|%i|%y|%z" "$f"; dd if="$f" bs=262144 iflag=skip_bytes skip=' + offset + ' count=1 status=none | base64 -w0'
+    const finish = ' && echo __DSH_MOVED__'
+    if (action === 'mkdir') return 'umask 077; mkdir -- ' + file + finish
+    if (action === 'create') return 'umask 077; set -C; test ! -e ' + file + ' && test ! -L ' + file + ' && : > ' + file + finish
+    if (action === 'purge' && /\/\.dsh-trash-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(path))
+      return 'test -e ' + file + ' || test -L ' + file + ' || exit 1; rm -r --one-file-system -- ' + file + finish
+    if (action === 'copy' && absoluteItem(destination) && path !== destination && !destination.startsWith(path + '/')) {
+      const dst = posixQuote(destination)
+      return 'test ! -e ' + dst + ' && test ! -L ' + dst + ' && cp -RP --no-clobber -T -- ' + file + ' ' + dst + finish
+    }
+    if (['zip','tar','gz','extract'].includes(action)) return archiveCommand(path,action)
+  }
+  if (action === 'containers') return [
+    'docker ps -a --no-trunc --format "{{.ID}}|{{.Names}}|{{.Status}}" || exit 1',
+    'echo __DSH_STATS__',
+    'docker stats --no-stream --format "{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}" || exit 1',
+  ].join('\n')
+  if (action === 'containerLog' && typeof id === 'string' && /^[a-f0-9]{64}$/u.test(id)) {
+    return 'docker logs --tail 200 ' + id + ' 2>&1 | tail -c 65536'
+  }
+  if (action === 'usage' && (path === '/' || absoluteItem(path))) {
+    return 'export LC_ALL=C; du -kx --max-depth=1 -- ' + posixQuote(path) + ' | sort -rn | head -n 31'
+  }
+  if (!absoluteItem(path)) return
+  const src = posixQuote(path)
+  if (action === 'log') return 'test -f ' + src + ' && tail -c 65536 -- ' + src + ' | tail -n 200'
+  if (action !== 'move' || !absoluteItem(destination) || path === destination || destination.startsWith(path + '/')) return
+  const dst = posixQuote(destination)
+  return [
+    'test ! -e ' + dst + ' && test ! -L ' + dst + ' || exit 1',
+    'test "$(stat -c %d -- ' + src + ')" = "$(stat -Lc %d -- ' + posixQuote(destination.slice(0, destination.lastIndexOf('/')) || '/') + ')" || exit 1',
+    'mv -nT -- ' + src + ' ' + dst + ' || exit 1',
+    'test ! -e ' + src + ' && test ! -L ' + src + ' && printf "%s\\n" __DSH_MOVED__',
+  ].join('\n')
+}
+
+const tunnels = new Map()
+function closeTunnel(job) {
+  job.child.kill()
+  tunnels.delete(job.local)
+}
+function tunnelRequest(res, connection, target, { action, local, remote, confirm }) {
+  const list = () => writeJson(res,200,{ ok:true, ports:[...tunnels.values()].filter(x=>x.connection===connection)
+    .map(({local,remote})=>({local,remote})) })
+  if (action === 'ports') return list()
+  const fail = () => writeJson(res,409,{ok:false,code:'forward-failed',message:msg('请检查端口、密钥和连接状态。暂不支持跳板机。','Check ports, key and connection. Jump hosts unsupported.')})
+  if (!confirm || !Number.isInteger(local) || local < 1024 || local > 65535) return fail()
+  if (action === 'stopPort') {
+    const job = tunnels.get(local)
+    if (job?.connection !== connection) return fail()
+    closeTunnel(job)
+    return list()
+  }
+  if (target.proxyJump || tunnels.size >= 8 || tunnels.has(local) || !Number.isInteger(remote) || remote < 1 || remote > 65535 ||
+      (process.platform === 'win32' && !isAbsolute(SSH_BIN))) return fail()
+  const args = ['-F',process.platform==='win32'?'NUL':'/dev/null','-NT','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes',
+    '-o','IdentitiesOnly=yes','-o','ExitOnForwardFailure=yes','-o','ServerAliveInterval=15','-o','ConnectTimeout=10',
+    '-p',String(target.port),'-l',target.username,'-L','127.0.0.1:'+local+':127.0.0.1:'+remote]
+  if (target.keyPath) args.push('-i',target.keyPath)
+  const child=spawn(SSH_BIN,[...args,'--',target.host],{windowsHide:true,stdio:'ignore',cwd:homedir()})
+  const job={child,connection,local,remote}
+  tunnels.set(local,job)
+  const ended=()=>{if(tunnels.get(local)===job)tunnels.delete(local)}
+  child.once('error',ended)
+  child.once('exit',ended)
+  return list()
+}
+
+async function workspaceHandler(ctx, req, res) {
+  const parsed = await readPostBody(ctx, req, res)
+  if (!parsed.ok) return
+  const body = parsed.body
+  const { hostId, action, path } = body
+  const write = ['trash','move','copy','mkdir','create','purge','zip','tar','gz','extract'].includes(action)
+  const destination = action === 'trash' && absoluteItem(path)
+    ? path.slice(0, path.lastIndexOf('/') + 1) + '.dsh-trash-' + randomUUID() : body.destination
+  const forwarding = ['ports','startPort','stopPort'].includes(action)
+  const command = forwarding || workspaceCommand({ action: action === 'trash' ? 'move' : action, path, destination, id: body.id, query:body.query, offset:body.offset })
+  if (!command || typeof hostId !== 'string' || !ID_PATTERN.test(hostId) || (write && body.confirm !== true)) {
+    return writeJson(res, 400, { ok: false, code: 'invalid-operation' })
+  }
+  const connection = requireLiveHost(res, hostId)
+  if (!connection) return
+  const resolved = await resolveFsTarget(ctx, res, hostId)
+  if (!resolved.ok) return
+  if (write && resolved.record.readOnly) return writeJson(res, 403, { ok: false, code: 'read-only' })
+  if (latestHostConnection(hostId) !== connection || !describeConnection(connection).alive
+    || !sameBinding(bindingOf(connection), bindingOf(resolved.record))) return writeJson(res, 409, changedConnection())
+  if (forwarding) {
+    if (action !== 'ports' && (body.confirm !== true || (action === 'startPort' && resolved.record.readOnly))) return writeJson(res,403,{ok:false,code:'read-only'})
+    return tunnelRequest(res,connection,resolved.target,body)
+  }
+  if (write && (uploads.has(hostId) || uploads.size >= 3)) return uploadBusy(res)
+  if (write) uploads.add(hostId)
+  try {
+    const output = await execRemote(resolved.target, command, { timeoutMs: 20000, maxBytes: action === 'chunk' ? 360000 : 262144 })
+    if (write && !output.split(/\r?\n/u).includes('__DSH_MOVED__')) throw new Error('Refresh to check the destination')
+    return writeJson(res, 200, write ? { ok: true, destination } : { ok: true, output })
+  } catch (error) {
+    return writeJson(res, 409, { ok: false, code: 'operation-failed', message: write
+      ? msg('操作未确认，请刷新后检查目标重名、权限及所需工具。', 'Operation unconfirmed. Refresh and check conflicts, permissions and filesystem.')
+      : error.message })
+  } finally {
+    if (write) uploads.delete(hostId)
+  }
+}
+
 function snapshotCommand(services) {
   const commands = [
     'LC_ALL=C; export LC_ALL',
+    'awk -F"[: ]+" \'NR>2 && $2!="lo" {rx+=$3; tx+=$11} END {printf "net %.0f %.0f\\n",rx,tx}\' /proc/net/dev 2>/dev/null || true',
     'test -r /proc/meminfo && test -r /proc/loadavg || exit 1',
     'df -Pk / | awk \'NR == 2 { sub(/%$/, "", $5); print "disk", $5 }\'',
     'awk \'/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2} END {if(t>0 && a<=t && a!="") print "memory", t, a}\' /proc/meminfo',
@@ -2291,7 +2705,9 @@ function parseSnapshot(output, services) {
   const load = lines.find(line => /^load(?: \d+(?:\.\d+)?){3}$/u.test(line))?.split(' ')
   if (disk === undefined || memory === undefined || load === undefined) return undefined
   const cpu = lines.find(line => /^cpu \d+ \d+$/u.test(line))?.split(' ').slice(1).map(Number)
+  const net = lines.find(line => /^net \d+ \d+$/u.test(line))?.split(' ').slice(1).map(Number)
   return {
+    ...(net ? { net } : {}),
     capturedAt: Date.now(), diskUsedPercent: Number(disk[1]), memoryTotalKiB: Number(memory[1]), memoryAvailableKiB: Number(memory[2]),
     load: load.slice(1).map(Number),
     ...(cpu === undefined ? {} : { cpu }),
@@ -2419,12 +2835,26 @@ function latestConnection(current, candidate) {
     ? candidate : current
 }
 
+function rememberDroppedConnection(connection) {
+  if (recentlyDropped.size >= 30) recentlyDropped.delete(recentlyDropped.keys().next().value)
+  recentlyDropped.set(connection.hostId, { sessionId: connection.sessionId, time: Date.now() })
+}
+
 function connectionStateOf(hostId) {
   let target
   for (const connection of connections.values()) {
     if (connection.hostId === hostId) target = latestConnection(target, connection)
   }
-  return describeConnection(target)
+  return target ? describeConnection(target) : describeDroppedConnection(hostId)
+}
+
+function describeDroppedConnection(hostId) {
+  const dropped = recentlyDropped.get(hostId)
+  if (dropped && Date.now() - dropped.time < 90_000) {
+    return { connected: false, alive: false, reason: 'terminal-exited', sessionId: dropped.sessionId }
+  }
+  recentlyDropped.delete(hostId)
+  return describeConnection(undefined)
 }
 
 function describeConnection(target) {
@@ -2433,7 +2863,7 @@ function describeConnection(target) {
   }
   const terminalState = target.terminal?.info?.state
   if (terminalState !== undefined && terminalState !== 'running') {
-    return { connected: false, alive: false, reason: 'terminal-exited', terminalState, connectedAt: target.connectedAt }
+    return { connected: false, alive: false, reason: 'terminal-exited', terminalState, connectedAt: target.connectedAt, sessionId: target.sessionId }
   }
   // 屏幕末尾出现 ssh 客户端断线提示 → 判定为断开（与连接监视器同一判据）
   if (looksDisconnected(readScreenText(target.terminal, 80))) {
@@ -2470,7 +2900,7 @@ async function connectionStateHandler(ctx, req, res) {
         if (targets.has(id)) targets.set(id, latestConnection(targets.get(id), connection))
       }
     }
-    const states = Object.fromEntries(Array.from(targets, ([id, target]) => [id, describeConnection(target)]))
+    const states = Object.fromEntries(Array.from(targets, ([id, target]) => [id, target ? describeConnection(target) : describeDroppedConnection(id)]))
     return writeJson(res, 200, { ok: true, states })
   }
 
@@ -2547,6 +2977,20 @@ function probeStages(code, password, jumped) {
   return { handshake: 'fail', fingerprint: 'skip', authentication: 'skip' }
 }
 
+function measureTcp(host, port) {
+  return new Promise(resolve => {
+    const started = process.hrtime.bigint()
+    const socket = createConnection({ host, port })
+    const finish = value => {
+      socket.destroy()
+      resolve(value)
+    }
+    socket.setTimeout(3000, () => finish(undefined))
+    socket.once('error', () => finish(undefined))
+    socket.once('connect', () => finish(Math.round(Number(process.hrtime.bigint() - started) / 1e6)))
+  })
+}
+
 async function connectionProbeHandler(ctx, req, res) {
   const parsed = await readPostBody(ctx, req, res)
   if (!parsed.ok) return
@@ -2568,6 +3012,8 @@ async function connectionProbeHandler(ctx, req, res) {
     }
     const addresses = await resolveAddresses(target.proxyJump?.host ?? target.host)
     const dns = addresses.ipv4.length || addresses.ipv6.length ? 'pass' : 'fail'
+    const tcp = dns === 'pass' && parsed.body.measureTcp === true && !target.proxyJump
+      ? measureTcp(addresses.ipv4[0] ?? addresses.ipv6[0], target.port) : undefined
     let code = 'dns-failed'
     if (dns === 'pass') {
       if (!sameConnectionSettings(record, await readRecord(ctx, hostId))) {
@@ -2584,7 +3030,9 @@ async function connectionProbeHandler(ctx, req, res) {
     }
     const stages = dns === 'fail' ? { handshake: 'skip', fingerprint: 'skip', authentication: 'skip' }
       : probeStages(code, password, Boolean(target.proxyJump))
-    return writeJson(res, 200, { ok: true, code, stages: { dns, ...stages }, jumped: Boolean(target.proxyJump), password })
+    const tcpMs = await tcp
+    return writeJson(res, 200, { ok: true, code, stages: { dns, ...stages }, jumped: Boolean(target.proxyJump), password,
+      ...(Number.isFinite(tcpMs) ? { tcpMs } : {}) })
   } catch {
     return writeJson(res, 500, { ok: false, code: 'request-failed', message: msg('无法完成连接自检。', 'The connection check could not finish.') })
   } finally {
@@ -2626,6 +3074,7 @@ function sessionConnections(agentId) {
 }
 
 function dropConnection(key, connection) {
+  for (const job of tunnels.values()) if (job.connection === connection) closeTunnel(job)
   clearInterval(connection.monitor)
   if (connections.get(key) !== connection) return
   connections.delete(key)
@@ -2643,6 +3092,7 @@ function dropConnection(key, connection) {
  * 返回被作废的连接数。
  */
 function invalidateHostConnections(hostId, except) {
+  recentlyDropped.delete(hostId)
   let count = 0
   for (const [agentId, connection] of [...connections.entries()]) {
     if (connection.hostId !== hostId || connection === except) continue
@@ -2956,7 +3406,7 @@ export const inject = ['webServer']
 export function apply(ctx) {
   const routes = [
     { path: `${API_ROOT}/version`, handler: async (req, res) => {
-      if ((await readPostBody(ctx, req, res)).ok) writeJson(res, 200, { ok: true, version: pluginVersion, openSsh: await openSshVersion() })
+      if ((await readPostBody(ctx, req, res)).ok) writeJson(res, 200, { ok: true, version: pluginVersion, workspaceRevision: 4, transfers: transferCaps, openSsh: await openSshVersion() })
     } },
     { path: `${API_ROOT}/connect`, handler: (req, res) => connectHandler(ctx, req, res) },
     { path: `${API_ROOT}/connection-probe`, handler: (req, res) => connectionProbeHandler(ctx, req, res) },
@@ -2972,9 +3422,11 @@ export function apply(ctx) {
     { path: `${API_ROOT}/connection-state`, handler: (req, res) => connectionStateHandler(ctx, req, res) },
     { path: `${API_ROOT}/fs-list`, handler: (req, res) => fsListHandler(ctx, req, res) },
     { path: `${API_ROOT}/fs-download`, handler: (req, res) => fsDownloadHandler(ctx, req, res) },
+    { path: `${API_ROOT}/fs-download-part`, handler: (req, res) => downloadPart(ctx, req, res) },
     { path: `${API_ROOT}/fs-download-raw`, handler: (req, res) => fsDownloadRawHandler(ctx, req, res) },
     { path: `${API_ROOT}/fs-upload`, handler: (req, res) => fsUploadHandler(ctx, req, res) },
     { path: `${API_ROOT}/fs-upload/check`, handler: (req, res) => fsUploadCheckHandler(ctx, req, res) },
+    { path: `${API_ROOT}/workspace`, handler: (req, res) => workspaceHandler(ctx, req, res) },
     { path: `${API_ROOT}/snapshot`, handler: (req, res) => snapshotHandler(ctx, req, res) },
     { path: `${API_ROOT}/fs-preview`, handler: (req, res) => fsPreviewHandler(ctx, req, res) },
   ]
@@ -3002,6 +3454,7 @@ export function apply(ctx) {
       } catch { /* 终端可能已关闭。 */ }
     }
     connections.clear()
+    recentlyDropped.clear()
     for (const terminal of pendingTerminals.keys()) {
       try {
         if (terminal.info?.control === 'agent') void terminal.close()
@@ -3016,6 +3469,8 @@ export function apply(ctx) {
 
 /** 供测试使用的纯函数。 */
 export const __test__ = {
+  downloadPart, sendStagedFile, sftpRateArgs, rangeCommand, decodeRange, transferCaps, uploadTimeout,
+  workspaceCommand, workspaceHandler,
   parseOpenSshConfig,
   buildSshCommand,
   createSshConfig,
@@ -3078,6 +3533,10 @@ export const __test__ = {
   connectionProbeHandler,
   probeStages,
   uploadDestination,
+  folderUploadPaths,
+  folderArchiveCommand,
+  folderUploadCheck,
+  finishTextEditCommand,
   sftpPath,
   fsUploadHandler,
   fsUploadCheckHandler,
