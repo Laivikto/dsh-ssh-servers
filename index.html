@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SSH Servers · 60 秒了解 Linux 服务器管理</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#08121c;color:#edf6fb;font:16px/1.6 system-ui,sans-serif}main{width:min(94%,980px);margin:3vh auto}nav,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}a{color:#69edce;text-underline-offset:4px}nav{font-weight:600}h1{font-size:clamp(22px,4vw,36px);margin:18px 0 12px}video{display:block;width:100%;aspect-ratio:16/9;background:#07101a;border-radius:12px;border:1px solid #2a4556}p,footer{color:#b4c8d6;font-size:14px}section{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}button{background:#102230;color:#deeffa;border:1px solid #264457;padding:8px 12px;font:inherit;font-size:14px;border-radius:8px;cursor:pointer}button:hover,button:focus-visible,button[aria-current=true]{border-color:#69edce;color:#69edce}footer{border-top:1px solid #223844;padding-top:12px}
+</style>
+<main><nav>SSH Servers / DeepSeek Harness<a href="https://github.com/Laivikto/dsh-ssh-servers">GitHub 仓库 ↗</a></nav>
+<h1>60 秒了解如何管理远程 Linux 服务器</h1>
+<video controls playsinline preload="metadata" src="SSH_Servers_60s_16x9.mp4#t=0.5" aria-label="SSH Servers 中文演示"></video>
+<section aria-label="跳转到章节"></section>
+<p>演示使用 2.4.0 界面和模拟数据，部分按钮位置及名称已有调整。2.6.0 支持上传、下载最大 256 MiB 的单个文件，目录 TAR 归档上限仍为 8 MiB。视频中标注的「本地演示版功能」现已包含在 2.6.0 中。</p>
+<footer><span>中文演示 · 60 秒 · 1080p</span><a download href="SSH_Servers_60s_16x9.mp4">下载原片（MP4）</a><a href="https://github.com/Laivikto/dsh-ssh-servers/blob/main/README.zh.md">中文使用说明 ↗</a></footer></main>
+<script>
+const video=document.querySelector('video'), chapters=document.querySelector('section');
+for(const [i,title] of ['查找插件','安装','添加主机','连接','项目聊天','执行命令','搜索文本','编辑文件','文件传输','多台主机','对比巡检','恢复终端','连接自检','导入配置','安装包名'].entries()){
+const b=document.createElement('button');b.textContent='0:'+String(i*4).padStart(2,'0')+' '+title;
+b.onclick=()=>{video.currentTime=i*4+.35;video.play()};chapters.append(b)}
+video.ontimeupdate=()=>Array.from(chapters.children).forEach((b,i)=>b.setAttribute('aria-current',String(i===Math.min(14,Math.floor(video.currentTime/4)))))
+</script></html>
