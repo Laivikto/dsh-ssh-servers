@@ -2,12 +2,19 @@
 
 这是一个用于管理远程 Linux 服务器的 DeepSeek Harness 插件。你可以在 DSH 桌面端侧边栏通过 SSH 连接主机，用 SFTP 传输文件、恢复 tmux 会话或查看系统状态。也可以从远程项目目录开始聊天，或在一个会话中管理多台 Linux 主机。
 
-### 2.6.0
+**[观看 60 秒中文演示](https://laivikto.github.io/dsh-ssh-servers/)** · [下载安装](#安装与连接) · [English](README.md)
+
+视频采用 2.4.0 界面和模拟数据。2.6.0 已支持普通文件上传和下载，每个文件最大 256 MiB。视频中显示的 8 MB 限制已调整，目录 TAR 归档上限仍为 8 MiB。
+
+## 2.6.0 更新
 
 - 普通文件上传、下载各限 256 MiB，目录 TAR 仍限 8 MiB。下载按 1 MiB 分块校验并暂存到桌面应用的本地存储。超过 8 MiB 的上传在提交前需通过远端 SHA-256 校验。旧后端保留原有限制。
 - 下载队列最多容纳 20 个未完成任务，显示重复、超限和未入队数量。限速调整从下一下载分块或下一上传任务开始生效。失败下载的暂存分块保留 10 分钟，超时重试将从头开始。会话关闭后不承诺保留断点。
 - 批量操作支持查看进度、完成当前项后停止和单项重试。超时后应先核对远端结果，再确认重试。
 - 在存储面板检查本地磁盘暂存及哈希功能，释放目录缓存时同步清理搜索索引和系统缓存。每台主机保留 20 次配置变更，首次保存时迁移旧备份，原有全局历史仍保留 5 份。
+
+<details>
+<summary>历史版本更新（2.5.0 和 2.4.0）</summary>
 
 ### 2.5.0
 
@@ -27,7 +34,7 @@
 
 [English](https://github.com/Laivikto/dsh-ssh-servers/blob/main/README.md) · [npm](https://www.npmjs.com/package/@laivikto/dsh-ssh-servers) · [版本发布](https://github.com/Laivikto/dsh-ssh-servers/releases) · [反馈问题](https://github.com/Laivikto/dsh-ssh-servers/issues)
 
-## 2.4.0 新功能
+### 2.4.0 连接与巡检
 
 - **连接自检**　进入「主机管理」逐项查看 DNS、握手、主机指纹和认证结果。遇到问题时可以复制脱敏报告。
 - **文件与传输**　从最近访问记录打开文件，搜索预览并跳转到匹配行。传输队列支持暂停、继续和批量重试。
@@ -35,6 +42,8 @@
 - **跳板机与项目**　导入 OpenSSH 配置时可使用一个具名跳板机。从主机卡片可回到最近 5 个远程项目。
 
 升级后默认手动复制巡检提示词。如需连接时自动复制，请在「配置备份与恢复」中开启。
+
+</details>
 
 ## 常用操作
 
@@ -46,7 +55,7 @@
 
 ## 安装与连接
 
-在 DSH Desktop 打开「设置 → 插件 → 添加插件」，输入 `@laivikto/dsh-ssh-servers`，安装完成后重启 DSH。也可以通过 DSH 命令行安装。
+在 DSH 桌面端打开「插件」，选择「添加插件」（部分版本的入口位于「设置 → 插件」），输入 `@laivikto/dsh-ssh-servers`，安装完成后重启 DSH。也可以通过 DSH 命令行安装。
 
 ```bash
 dsh plugin add @laivikto/dsh-ssh-servers

@@ -2,12 +2,19 @@
 
 A DeepSeek Harness plugin for managing remote Linux servers over SSH. From the DSH Desktop sidebar, transfer files with SFTP, resume tmux sessions and check system health. Start a chat in a remote project directory or manage several Linux hosts in one conversation.
 
-### 2.6.0
+**[Watch the 60-second demo (Chinese)](https://laivikto.github.io/dsh-ssh-servers/)** · [中文说明](https://github.com/Laivikto/dsh-ssh-servers/blob/main/README.zh.md)
+
+The demo uses the 2.4.0 interface and sample data. In 2.6.0, individual uploads and downloads support up to 256 MiB per file. The 8 MiB limit still applies to directory TAR archives.
+
+## What's new in 2.6.0
 
 - Regular uploads and downloads now allow 256 MiB per file. TAR archives remain capped at 8 MiB. Downloads stage verified 1 MiB parts on disk. Uploads above 8 MiB require remote SHA-256 verification before commit. Older backends retain their original limits.
 - A queue of 20 pending downloads reports duplicates, oversized files and overflow. Rate changes apply to the next part or next upload. Failed disk transfers retain partial data for 10 minutes within the session.
 - Batch operations show progress, stop after the current item and retry individual failures. Check the destination before retrying an uncertain operation.
 - Storage includes a staging diagnostic and clears listing, search and system caches together. Per-host history keeps 20 changes and imports the five legacy backups on save.
+
+<details>
+<summary>Earlier releases (2.5.0 and 2.4.0)</summary>
 
 ### 2.5.0
 
@@ -27,7 +34,7 @@ Edit `src/*.inc` and run `npm run build` to regenerate the single-file frontend 
 
 [简体中文](https://github.com/Laivikto/dsh-ssh-servers/blob/main/README.zh.md) · [npm](https://www.npmjs.com/package/@laivikto/dsh-ssh-servers) · [Releases](https://github.com/Laivikto/dsh-ssh-servers/releases) · [Report an issue](https://github.com/Laivikto/dsh-ssh-servers/issues)
 
-## New in 2.4.0
+### Connection checks and monitoring in 2.4.0
 
 - **Connection checks** show DNS, handshake, host key and authentication results in **Manage host**. Copy a redacted report when troubleshooting.
 - **Files and transfers** let you reopen recent files, find matching lines in previews, pause and resume queues, and retry failed transfers together.
@@ -36,9 +43,11 @@ Edit `src/*.inc` and run `npm run build` to regenerate the single-file frontend 
 
 The inspection prompt now defaults to manual copying. Enable automatic copying in **Backup and restore** if you prefer the previous behavior.
 
+</details>
+
 ## Common tasks
 
-| What you want to do | Where to start |
+| Task | Where to start |
 | --- | --- |
 | Bring existing SSH hosts into DSH | Open **Backup and restore → Import from ~/.ssh/config**, review the preview, and import the selected hosts. |
 | Work on a remote project from chat | Connect with a private key, open **Remote files**, enter the project directory, and choose **Start chat in this directory**. |
@@ -46,7 +55,7 @@ The inspection prompt now defaults to manual copying. Enable automatic copying i
 
 ## Install and connect
 
-In DSH Desktop, open **Settings → Plugins → Add plugin** and enter `@laivikto/dsh-ssh-servers`. Restart DSH after installing. If you prefer the DSH CLI, run:
+In DSH Desktop, open **Plugins → Add plugin** (under **Settings** in some versions) and enter `@laivikto/dsh-ssh-servers`. Restart DSH after installing. If you prefer the DSH CLI, run:
 
 ```bash
 dsh plugin add @laivikto/dsh-ssh-servers
