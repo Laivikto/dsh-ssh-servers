@@ -6,6 +6,10 @@ A DeepSeek Harness plugin for managing remote Linux servers over SSH. From the D
 
 The demo uses the 2.4.0 interface and sample data. In 2.6.0, individual uploads and downloads support up to 256 MiB per file. The 8 MiB limit still applies to directory TAR archives.
 
+## What's new in 2.6.1
+
+Fixes a Windows timeout that could occur even after SSH diagnostics passed. The plugin now prefers CMD to launch OpenSSH and waits up to three seconds for the local prompt before sending the connection command. PowerShell remains available as a fallback.
+
 ## What's new in 2.6.0
 
 - Regular uploads and downloads now allow 256 MiB per file. TAR archives remain capped at 8 MiB. Downloads stage verified 1 MiB parts on disk. Uploads above 8 MiB require remote SHA-256 verification before commit. Older backends retain their original limits.

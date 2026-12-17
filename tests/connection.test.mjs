@@ -16,6 +16,27 @@ const {
   installToolGuard,
 } = __test__
 
+test('Windows 优先使用 CMD，保留 PowerShell 回退，其他系统保持原顺序', () => {
+  assert.deepEqual(__test__.sessionShells('win32'), ['cmd', 'powershell', 'pwsh'])
+  assert.deepEqual(__test__.sessionShells('linux'), ['bash', 'zsh', 'sh'])
+})
+
+test('本地终端等待提示符，取消或进程退出后停止轮询', async () => {
+  const attempt = { cancelled: false }
+  let polls = 0
+  const terminal = {
+    info: { shell: { name: 'cmd' }, state: 'running' },
+    async drain() { polls++ },
+    read() { return { text: polls === 1 ? 'Starting...' : 'C:\\work>' } },
+  }
+  await __test__.waitForLocalShell(terminal, attempt, 'win32')
+  assert.equal(polls, 2)
+  await __test__.waitForLocalShell(terminal, { cancelled: true }, 'win32')
+  terminal.info.state = 'exited'
+  await __test__.waitForLocalShell(terminal, attempt, 'win32')
+  assert.equal(polls, 2)
+})
+
 /** 构造一个可控的假终端，用于模拟 SSH 会话输出。 */
 function fakeTerminal(initial, onWrite) {
   let transcript = initial

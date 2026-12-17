@@ -1,6 +1,6 @@
 {
   "name": "@laivikto/dsh-ssh-servers",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "description": "DeepSeek Harness plugin for managing remote Linux servers over SSH. Transfer files with SFTP, resume tmux sessions and monitor system health.",
   "type": "module",
   "main": "index.js",

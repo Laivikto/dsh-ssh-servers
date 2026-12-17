@@ -778,9 +778,7 @@ async function openSessionTerminal(ctx, agent, options) {
   } catch {
     // 使用进程目录作为后备。
   }
-  const preferredShells = process.platform === 'win32'
-    ? ['powershell', 'pwsh', 'cmd']
-    : ['bash', 'zsh', 'sh']
+  const preferredShells = sessionShells(process.platform)
   return terminalController.openForAgent(agent, {
     title: terminalTitle(options.name),
     cwd,
@@ -790,6 +788,23 @@ async function openSessionTerminal(ctx, agent, options) {
     preferredShells,
     ...(options.env === undefined ? {} : { env: options.env }),
   }, AbortSignal.timeout(CONNECT_TIMEOUT_MS + 8_000))
+}
+
+function sessionShells(platform) {
+  // Avoid PowerShell profile and line-editor startup on Windows PTYs.
+  return platform === 'win32' ? ['cmd', 'powershell', 'pwsh'] : ['bash', 'zsh', 'sh']
+}
+
+async function waitForLocalShell(terminal, attempt, platform = process.platform) {
+  if (platform !== 'win32' || !terminal.info?.shell?.name) return sleep(350)
+  // Only gate the initial command. A prompt never proves SSH authentication.
+  const deadline = Date.now() + 3000
+  while (!attempt.cancelled && Date.now() < deadline) {
+    if (['failed', 'exited'].includes(terminal.info?.state)) return
+    await terminal.drain().catch(() => {})
+    if (hasShellPrompt(readScreenText(terminal))) return
+    await sleep(100)
+  }
 }
 
 function changedConnection() {
@@ -920,7 +935,7 @@ async function connectHandler(ctx, req, res) {
       ...requested,
       hostKeyPolicy: normalizeHostKeyPolicy(record.hostKeyPolicy),
     })
-    await sleep(350)
+    await waitForLocalShell(terminal, attempt)
     if (attempt.cancelled) return writeJson(res, 409, changedConnection())
     const loginMark = terminal.mark()
     let outcome
@@ -3491,6 +3506,8 @@ export const __test__ = {
   loginFailure,
   recordKey,
   waitForConnection,
+  sessionShells,
+  waitForLocalShell,
   runAndCapture,
   installToolGuard,
   classifyKeyFile,

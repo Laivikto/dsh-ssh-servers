@@ -19,7 +19,7 @@ window.__ModuleLoader__.load({
     const PROFILE_HISTORY_KEY = 'dsh.ssh-servers.profile-history.v1'
     const COMMANDS_KEY = 'dsh.ssh-servers.commands.v1'
     const SETS_KEY = 'dsh.ssh-servers.host-sets.v1'
-    const CLIENT_VERSION = '2.6.0'
+    const CLIENT_VERSION = '2.6.1'
     const SAMPLE_INTERVALS = [5, 10, 30, 60, 300]
 
     const zh = {
